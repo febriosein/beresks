@@ -1,5 +1,11 @@
 import { format } from 'date-fns';
 import { type Semester, type MataKuliah, type SesiKelas, type Tugas } from '../../data/db.js';
+import { pisahDosen } from '../../lib/dosen.js';
+
+/** Escape teks properti iCalendar (RFC 5545 §3.3.11): \\ ; , dan baris baru. */
+export function escapeIcs(teks: string): string {
+  return teks.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
 
 function formatIcsDateTime(date: Date): string {
   // Format YYYYMMDDTHHMMSS
@@ -60,15 +66,15 @@ export function hasilkanIcs(params: {
 
     const summary = `${matkul.nama} (${sesi.tipe.toUpperCase()})`;
     const location = sesi.ruang ? `Ruang ${sesi.ruang}` : matkul.ruangDefault || '';
-    const description = `Dosen: ${matkul.dosen || '-'}; SKS: ${matkul.sks || '-'}`;
+    const description = `Dosen: ${pisahDosen(matkul.dosen).join(', ') || '-'}\nSKS: ${matkul.sks || '-'}`;
 
     lines.push(
       'BEGIN:VEVENT',
       `UID:sesi-${sesi.id || Math.random()}@beresks`,
       `DTSTAMP:${nowStamp}`,
-      `SUMMARY:${summary}`,
-      location ? `LOCATION:${location}` : '',
-      `DESCRIPTION:${description}`,
+      `SUMMARY:${escapeIcs(summary)}`,
+      location ? `LOCATION:${escapeIcs(location)}` : '',
+      `DESCRIPTION:${escapeIcs(description)}`,
       `DTSTART:${formatIcsDateTime(firstDate)}`,
       `DTEND:${formatIcsDateTime(endDate)}`,
       `RRULE:FREQ=WEEKLY;UNTIL=${untilFormatted}`,
@@ -86,13 +92,13 @@ export function hasilkanIcs(params: {
       'BEGIN:VEVENT',
       `UID:tugas-${tugas.id || Math.random()}@beresks`,
       `DTSTAMP:${nowStamp}`,
-      `SUMMARY:Tugas: ${tugas.judul} (${matkul?.nama || 'Kuliah'})`,
-      `DESCRIPTION:${tugas.catatan || 'Pengingat tenggat tugas BereSKS'}`,
+      `SUMMARY:${escapeIcs(`Tugas: ${tugas.judul} (${matkul?.nama || 'Kuliah'})`)}`,
+      `DESCRIPTION:${escapeIcs(tugas.catatan || 'Pengingat tenggat tugas BereSKS')}`,
       `DTSTART:${formatIcsDateTime(tenggatDate)}`,
       `DTEND:${formatIcsDateTime(tenggatDate)}`,
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
-      `DESCRIPTION:Tenggat tugas: ${tugas.judul}`,
+      `DESCRIPTION:${escapeIcs(`Tenggat tugas: ${tugas.judul}`)}`,
       'TRIGGER:-PT2H', // 2 jam sebelum tenggat
       'END:VALARM',
       'END:VEVENT'

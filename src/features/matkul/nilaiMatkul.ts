@@ -2,14 +2,15 @@ export interface NilaiMatkul {
   nama: string;
   kode: string;
   sks: number;
-  dosen: string;
+  /** Satu kolom per dosen; minimal satu (boleh kosong) */
+  dosen: string[];
   ruangDefault: string;
   catatan: string;
   warna: string;
 }
 
 export function nilaiMatkulBaru(warna: string): NilaiMatkul {
-  return { nama: '', kode: '', sks: 3, dosen: '', ruangDefault: '', catatan: '', warna };
+  return { nama: '', kode: '', sks: 3, dosen: [''], ruangDefault: '', catatan: '', warna };
 }
 
 export function inisialMatkul(nama: string): string {

@@ -62,3 +62,10 @@ export function useDaftarSemester(): Semester[] | undefined {
 export function useSemesterAktif(): Semester | undefined | null {
   return useLiveQuery(() => db.semester.filter((s) => s.aktif).first(), []);
 }
+
+/** Id semua mata kuliah di sebuah semester; tanpa semesterId → semester aktif. */
+export async function ambilIdMatkulSemester(semesterId?: number): Promise<number[]> {
+  const id = semesterId ?? (await db.semester.filter((s) => s.aktif).first())?.id;
+  if (id === undefined) return [];
+  return (await db.mataKuliah.where('semesterId').equals(id).primaryKeys()) as number[];
+}

@@ -1,14 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
-import { getISODay, startOfWeek, addDays } from 'date-fns';
+import { getISODay, startOfWeek, addDays, format } from 'date-fns';
 import {
   Screen,
   ScreenHeader,
   EmptyState,
   SkeletonCard,
-  StatusPill,
-  MetaRow,
-  MetaItem,
-  Card,
   SegmentedButton,
   Dialog,
   useRegisterFab,
@@ -17,7 +13,7 @@ import {
 import {
   useSemesterAktif,
   useDaftarMatkul,
-  useSemuaSesi,
+  useSesiSemester,
   tambahSesi,
   ubahSesi,
   hapusSesi,
@@ -26,6 +22,8 @@ import {
 } from '../data/repo/index.js';
 import { parseWaktuKeMenit, apakahSesiBentrok } from '../features/jadwal/sesiHelpers.js';
 import { FormSesi } from '../features/jadwal/FormSesi.js';
+import { BarisSesi } from '../features/jadwal/BarisSesi.js';
+import { id as localeId } from 'date-fns/locale';
 import {
   geserJam,
   errorJamSesi,
@@ -38,7 +36,8 @@ export function Jadwal() {
   const semesterAktif = useSemesterAktif();
   const daftarMatkulRaw = useDaftarMatkul(semesterAktif?.id);
   const daftarMatkul = useMemo(() => daftarMatkulRaw || [], [daftarMatkulRaw]);
-  const semuaSesiRaw = useSemuaSesi();
+  // Hanya sesi milik mata kuliah semester aktif
+  const semuaSesiRaw = useSesiSemester();
   const daftarSesi = useMemo(() => semuaSesiRaw || [], [semuaSesiRaw]);
   const { menitPerSks } = usePengaturan();
 
@@ -175,6 +174,7 @@ export function Jadwal() {
       return {
         hariIdx: hIdx,
         tgl: dt.getDate(),
+        tanggal: dt,
       };
     });
   }, []);
@@ -185,23 +185,23 @@ export function Jadwal() {
     <Screen size="normal">
       {/* Header Halaman */}
       <ScreenHeader
-        title="Jadwal Kuliah"
+        title="Jadwal"
         subtitle={semesterAktif ? semesterAktif.nama : 'Semester Aktif'}
       />
 
-      {/* Switcher Tampilan Harian / Mingguan */}
-      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px' }}>
+      {/* Harian / Mingguan */}
+      <div style={{ marginBottom: '16px' }}>
         <SegmentedButton
+          fullWidth
           selected={modeTampilan}
           onChange={(val) => {
             haptic('selection');
-            setModeTampilan(val as any);
+            setModeTampilan(val as 'hari' | 'minggu');
           }}
           segments={[
             { value: 'hari', label: 'Harian', icon: 'view_day' },
             { value: 'minggu', label: 'Mingguan', icon: 'calendar_view_week' },
           ]}
-          style={{ width: '100%', maxWidth: '360px' }}
         />
       </div>
 
@@ -214,120 +214,86 @@ export function Jadwal() {
         <EmptyState
           icon="school"
           title="Belum ada mata kuliah"
-          description="Tambahkan mata kuliah terlebih dahulu sebelum mengatur jadwal sesi perkuliahan."
+          description="Tambahkan mata kuliah dulu, atau impor jadwal dari foto di Pengaturan."
         />
       ) : modeTampilan === 'hari' ? (
-        /* MODE TAMPILAN HARIAN */
         <div>
-          {/* Strip Pemilih Hari Kalender (Sen 6, Sel 7...) */}
+          {/* Pemilih hari: 7 kolom, tanpa geser */}
           <div
-            style={{
-              display: 'flex',
-              gap: '8px',
-              overflowX: 'auto',
-              paddingBottom: '12px',
-              marginBottom: '16px',
-              scrollbarWidth: 'none',
-            }}
+            role="radiogroup"
+            aria-label="Pilih hari"
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '6px', marginBottom: '20px' }}
           >
-            {tanggalHariIni.map(({ hariIdx, tgl }) => {
-              const isSelected = hariIdx === hariTerpilih;
-              const isToday = hariIdx === hariIniIso;
+            {tanggalHariIni.map(({ hariIdx, tgl, tanggal }) => {
+              const terpilih = hariIdx === hariTerpilih;
+              const hariIni = hariIdx === hariIniIso;
               const jumlahKelas = daftarSesi.filter((s) => s.hari === hariIdx).length;
-
               return (
                 <button
                   key={hariIdx}
                   type="button"
+                  role="radio"
+                  aria-checked={terpilih}
+                  aria-label={`${format(tanggal, 'EEEE, d MMMM', { locale: localeId })}, ${jumlahKelas} kelas`}
                   onClick={() => {
                     haptic('selection');
                     setHariTerpilih(hariIdx);
                   }}
                   className="m3-card--interactive"
                   style={{
-                    flex: '1 0 calc(14.28% - 7px)',
-                    minWidth: '46px',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    padding: '8px 4px',
+                    gap: '2px',
+                    padding: '8px 0 6px',
+                    minWidth: 0,
+                    border: 'none',
                     borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
-                    border: isToday && !isSelected
-                      ? '2px solid var(--md-sys-color-primary)'
-                      : '1px solid transparent',
-                    backgroundColor: isSelected
-                      ? 'var(--md-sys-color-primary-container)'
-                      : 'var(--md-sys-color-surface-container)',
-                    color: isSelected
-                      ? 'var(--md-sys-color-on-primary-container)'
+                    backgroundColor: terpilih ? 'var(--md-sys-color-primary)' : 'transparent',
+                    color: terpilih
+                      ? 'var(--md-sys-color-on-primary)'
+                      : hariIni
+                      ? 'var(--md-sys-color-primary)'
                       : 'var(--md-sys-color-on-surface)',
+                    fontFamily: 'var(--md-ref-typeface-plain)',
                     cursor: 'pointer',
-                    transition: 'all var(--bs-dur-short, 150ms) ease',
-                    position: 'relative',
-                    boxSizing: 'border-box',
                   }}
                 >
-                  <span
-                    className="typescale-label-small"
-                    style={{
-                      fontWeight: isSelected || isToday ? 700 : 500,
-                      opacity: isSelected ? 1 : 0.8,
-                    }}
-                  >
+                  <span className="typescale-label-small" style={{ fontWeight: 600, opacity: terpilih ? 0.9 : 0.75 }}>
                     {getNamaHari(hariIdx).substring(0, 3)}
                   </span>
-
-                  <span
-                    className="typescale-title-small tabular"
-                    style={{
-                      fontWeight: 800,
-                      marginTop: '2px',
-                      fontSize: '14px',
-                    }}
-                  >
+                  <span className="typescale-title-medium tabular" style={{ fontWeight: hariIni || terpilih ? 800 : 600 }}>
                     {tgl}
                   </span>
-
-                  {/* Dot Indikator Kelas */}
-                  {jumlahKelas > 0 && (
-                    <span
-                      style={{
-                        width: '5px',
-                        height: '5px',
-                        borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
-                        backgroundColor: isSelected
-                          ? 'var(--md-sys-color-on-primary-container)'
-                          : 'var(--md-sys-color-primary)',
-                        marginTop: '4px',
-                      }}
-                    />
-                  )}
+                  {/* Titik jumlah kelas (maks 3) */}
+                  <span aria-hidden="true" style={{ display: 'flex', gap: '2px', height: '5px' }}>
+                    {Array.from({ length: Math.min(3, jumlahKelas) }).map((_, i) => (
+                      <span
+                        key={i}
+                        style={{
+                          width: '5px',
+                          height: '5px',
+                          borderRadius: '50%',
+                          backgroundColor: terpilih ? 'var(--md-sys-color-on-primary)' : 'var(--md-sys-color-primary)',
+                          opacity: terpilih ? 0.9 : 0.7,
+                        }}
+                      />
+                    ))}
+                  </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Header Info Hari Terpilih */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: '12px',
-            }}
-          >
-            <h2 className="typescale-title-medium" style={{ margin: 0 }}>
-              Jadwal {getNamaHari(hariTerpilih)}
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
+            <h2 className="typescale-title-medium" style={{ margin: 0, fontWeight: 700 }}>
+              {hariTerpilih === hariIniIso ? 'Hari ini' : getNamaHari(hariTerpilih)}
+              <span style={{ fontWeight: 400, color: 'var(--md-sys-color-on-surface-variant)' }}>
+                {' · '}
+                {format(tanggalHariIni[hariTerpilih - 1].tanggal, 'd MMMM', { locale: localeId })}
+              </span>
             </h2>
-            <span
-              className="typescale-label-small"
-              style={{
-                backgroundColor: 'var(--md-sys-color-surface-container-high)',
-                padding: '2px 8px',
-                borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
-                fontWeight: 700,
-              }}
-            >
+            <span className="typescale-label-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)', whiteSpace: 'nowrap' }}>
               {sesiHariTerpilih.length} kelas
             </span>
           </div>
@@ -336,171 +302,72 @@ export function Jadwal() {
             <EmptyState
               icon="event_available"
               title={`Tidak ada kelas hari ${getNamaHari(hariTerpilih)}`}
-              description="Hari ini bebas perkuliahan. Nikmati waktu santai atau manfaatkan untuk mengerjakan tugas."
-              action={{
-                label: 'Tambah Sesi Hari Ini',
-                icon: 'add',
-                onClick: () => bukaDialog(),
-              }}
+              description="Hari bebas. Tambahkan sesi bila ada kelas di hari ini."
+              action={{ label: 'Tambah sesi', icon: 'add', onClick: () => bukaDialog() }}
             />
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {sesiHariTerpilih.map((sesi) => {
-                const matkul = daftarMatkul.find((m) => m.id === sesi.matkulId);
-                const adaBentrok = periksaBentrok(sesi, sesiHariTerpilih);
-
-                return (
-                  <Card
-                    key={sesi.id}
-                    variant="filled"
-                    onClick={() => bukaDialog(sesi)}
-                    className="m3-card--interactive"
-                    style={{
-                      borderLeft: `6px solid ${matkul?.warna || 'var(--md-sys-color-primary)'}`,
-                      padding: '16px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span className="typescale-title-medium tabular" style={{ fontWeight: 700 }}>
-                          {sesi.jamMulai} – {sesi.jamSelesai}
-                        </span>
-                        <span
-                          className="typescale-label-small"
-                          style={{
-                            backgroundColor: 'var(--md-sys-color-surface-container-high)',
-                            padding: '2px 8px',
-                            borderRadius: 'var(--md-sys-shape-corner-small, 8px)',
-                            textTransform: 'capitalize',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {sesi.tipe}
-                        </span>
-                      </div>
-
-                      {adaBentrok && (
-                        <StatusPill
-                          status="mendesak"
-                          icon="warning"
-                          label="Bentrok Jadwal"
-                        />
-                      )}
-                    </div>
-
-                    <h3 className="typescale-title-large" style={{ margin: '8px 0 6px 0' }}>
-                      {matkul?.nama || 'Mata Kuliah'}
-                    </h3>
-
-                    <MetaRow divider>
-                      {sesi.ruang && <MetaItem icon="meeting_room" text={`Ruang ${sesi.ruang}`} />}
-                      {matkul?.dosen && <MetaItem icon="person" text={matkul.dosen} />}
-                      {matkul?.sks && <MetaItem icon="school" text={`${matkul.sks} SKS`} />}
-                    </MetaRow>
-                  </Card>
-                );
-              })}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {sesiHariTerpilih.map((sesi) => (
+                <BarisSesi
+                  key={sesi.id}
+                  sesi={sesi}
+                  matkul={daftarMatkul.find((m) => m.id === sesi.matkulId)}
+                  bentrok={periksaBentrok(sesi, sesiHariTerpilih)}
+                  onClick={() => bukaDialog(sesi)}
+                />
+              ))}
             </div>
           )}
         </div>
       ) : (
-        /* MODE TAMPILAN MINGGUAN */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        /* Mingguan: ringkas per hari */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {([1, 2, 3, 4, 5, 6, 7] as const).map((hIdx) => {
             const listPerHari = daftarSesi
               .filter((s) => s.hari === hIdx)
               .sort((a, b) => parseWaktuKeMenit(a.jamMulai) - parseWaktuKeMenit(b.jamMulai));
-
             if (listPerHari.length === 0) return null;
 
             return (
-              <div key={hIdx}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    marginBottom: '8px',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: '8px',
-                      height: '8px',
-                      borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
-                      backgroundColor: hIdx === hariIniIso ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline)',
-                    }}
-                  />
-                  <h3 className="typescale-title-medium" style={{ margin: 0 }}>
+              <section key={hIdx}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                  <h3
+                    className="typescale-title-small"
+                    style={{ margin: 0, fontWeight: 700, color: hIdx === hariIniIso ? 'var(--md-sys-color-primary)' : undefined }}
+                  >
                     {getNamaHari(hIdx)}
                   </h3>
                   {hIdx === hariIniIso && (
                     <span
                       className="typescale-label-small"
                       style={{
+                        padding: '1px 8px',
+                        borderRadius: '9999px',
                         backgroundColor: 'var(--md-sys-color-primary-container)',
                         color: 'var(--md-sys-color-on-primary-container)',
-                        padding: '2px 6px',
-                        borderRadius: 'var(--md-sys-shape-corner-small, 8px)',
                         fontWeight: 700,
                       }}
                     >
-                      Hari Ini
+                      Hari ini
                     </span>
                   )}
-                  <span
-                    className="typescale-label-small"
-                    style={{
-                      marginLeft: 'auto',
-                      color: 'var(--md-sys-color-on-surface-variant)',
-                    }}
-                  >
+                  <span className="typescale-label-medium" style={{ marginLeft: 'auto', color: 'var(--md-sys-color-on-surface-variant)' }}>
                     {listPerHari.length} kelas
                   </span>
                 </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {listPerHari.map((sesi) => {
-                    const matkul = daftarMatkul.find((m) => m.id === sesi.matkulId);
-                    const adaBentrok = periksaBentrok(sesi, listPerHari);
-
-                    return (
-                      <Card
-                        key={sesi.id}
-                        variant="filled"
-                        onClick={() => bukaDialog(sesi)}
-                        className="m3-card--interactive"
-                        style={{
-                          borderLeft: `5px solid ${matkul?.warna || 'var(--md-sys-color-primary)'}`,
-                          padding: '12px 14px',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div>
-                            <span className="typescale-label-medium tabular" style={{ fontWeight: 700 }}>
-                              {sesi.jamMulai} – {sesi.jamSelesai}
-                            </span>
-                            <h4 className="typescale-title-medium" style={{ margin: '2px 0 0 0' }}>
-                              {matkul?.nama || 'Mata Kuliah'}
-                            </h4>
-                          </div>
-
-                          <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
-                            {sesi.ruang && (
-                              <span className="typescale-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                                R.{sesi.ruang}
-                              </span>
-                            )}
-                            {adaBentrok && (
-                              <StatusPill status="mendesak" icon="warning" label="Bentrok" />
-                            )}
-                          </div>
-                        </div>
-                      </Card>
-                    );
-                  })}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {listPerHari.map((sesi) => (
+                    <BarisSesi
+                      key={sesi.id}
+                      sesi={sesi}
+                      matkul={daftarMatkul.find((m) => m.id === sesi.matkulId)}
+                      bentrok={periksaBentrok(sesi, listPerHari)}
+                      denganDosen={false}
+                      onClick={() => bukaDialog(sesi)}
+                    />
+                  ))}
                 </div>
-              </div>
+              </section>
             );
           })}
         </div>

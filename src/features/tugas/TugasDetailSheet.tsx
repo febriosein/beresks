@@ -16,6 +16,7 @@ import { apakahMendesak, apakahTerlambat } from '../../lib/tanggal.js';
 import { haptic } from '../../lib/haptic.js';
 import { useQuickAddStore } from '../quick-add/useQuickAddStore.js';
 import { pisahkanTautan } from './teksTautan.js';
+import { pisahDosen } from '../../lib/dosen.js';
 import { useTugasDetailStore } from './useTugasDetailStore.js';
 import { toggleSelesaiTugas, hapusTugasDenganUrungkan } from './aksiTugas.js';
 
@@ -253,11 +254,11 @@ export function TugasDetailSheet({
             {dataMatkul?.kode && (
               <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}> · {dataMatkul.kode}</span>
             )}
-            {dataMatkul?.dosen && (
-              <div className="typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                {dataMatkul.dosen}
+            {pisahDosen(dataMatkul?.dosen).map((nama) => (
+              <div key={nama} className="typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                {nama}
               </div>
-            )}
+            ))}
           </BarisInfo>
 
           <BarisInfo icon="task_alt" label="Status">

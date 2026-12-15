@@ -1,4 +1,5 @@
 import { geserJam, selisihMenit, type Hari } from '../jadwal/formSesiHelpers.js';
+import { pisahDosen } from '../../lib/dosen.js';
 
 export interface SesiImpor {
   hari: Hari;
@@ -14,7 +15,8 @@ export interface MatkulImpor {
   nama: string;
   kode: string | null;
   sks: number | null;
-  dosen: string | null;
+  /** Satu nama per elemen (mata kuliah bisa diampu beberapa dosen) */
+  dosen: string[];
   sesi: SesiImpor[];
 }
 
@@ -63,6 +65,12 @@ function teks(nilai: unknown): string | null {
   return hasil && hasil.toLowerCase() !== 'null' && hasil !== '-' ? hasil : null;
 }
 
+/** Terima array nama atau teks berpemisah (;, baris baru, &, /) */
+function parseDosen(nilai: unknown): string[] {
+  const daftar = Array.isArray(nilai) ? nilai : [nilai];
+  return pisahDosen(daftar.map((d) => teks(d)).filter(Boolean).join('\n'));
+}
+
 function parseSks(nilai: unknown): number | null {
   const angka = typeof nilai === 'number' ? nilai : typeof nilai === 'string' ? parseInt(nilai, 10) : NaN;
   return Number.isInteger(angka) && angka >= 1 && angka <= 8 ? angka : null;
@@ -98,10 +106,11 @@ export function normalisasiJadwal(raw: unknown, opsi: { menitPerSks: number }): 
     const kunci = nama.toLowerCase();
     const matkul =
       perNama.get(kunci) ??
-      { nama, kode: teks(m.kode), sks: parseSks(m.sks), dosen: teks(m.dosen), sesi: [] };
+      { nama, kode: teks(m.kode), sks: parseSks(m.sks), dosen: [], sesi: [] };
     matkul.kode ??= teks(m.kode);
     matkul.sks ??= parseSks(m.sks);
-    matkul.dosen ??= teks(m.dosen);
+    // Gabungkan dosen dari baris lain matkul yang sama (mis. baris teori & praktikum)
+    matkul.dosen = pisahDosen([...matkul.dosen, ...parseDosen(m.dosen)].join('\n'));
     perNama.set(kunci, matkul);
 
     const daftarSesi = Array.isArray(m.sesi) ? m.sesi : [];

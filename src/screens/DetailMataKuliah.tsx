@@ -14,8 +14,6 @@ import {
   Screen,
   EmptyState,
   StatusPill,
-  MetaRow,
-  MetaItem,
 } from '../ui/layout/index.js';
 import {
   useMatkul,
@@ -37,6 +35,8 @@ import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
 import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
 import { hapusTugasDenganUrungkan } from '../features/tugas/aksiTugas.js';
 import { FormMataKuliah } from '../features/matkul/FormMataKuliah.js';
+import { gabungDosen, pisahDosen } from '../lib/dosen.js';
+import { DaftarDosen } from '../features/matkul/DaftarDosen.js';
 import { nilaiMatkulBaru, type NilaiMatkul } from '../features/matkul/nilaiMatkul.js';
 import { FormSesi } from '../features/jadwal/FormSesi.js';
 import {
@@ -191,7 +191,7 @@ export function DetailMataKuliah() {
       nama: matkul.nama,
       kode: matkul.kode || '',
       sks: matkul.sks || 3,
-      dosen: matkul.dosen || '',
+      dosen: pisahDosen(matkul.dosen).length > 0 ? pisahDosen(matkul.dosen) : [''],
       ruangDefault: matkul.ruangDefault || '',
       catatan: matkul.catatan || '',
       warna: matkul.warna,
@@ -211,7 +211,7 @@ export function DetailMataKuliah() {
         nama: nilaiMatkul.nama.trim(),
         kode: nilaiMatkul.kode.trim() || undefined,
         sks: nilaiMatkul.sks,
-        dosen: nilaiMatkul.dosen.trim() || undefined,
+        dosen: gabungDosen(nilaiMatkul.dosen),
         ruangDefault: nilaiMatkul.ruangDefault.trim() || undefined,
         catatan: nilaiMatkul.catatan.trim() || undefined,
         warna: nilaiMatkul.warna,
@@ -522,13 +522,7 @@ export function DetailMataKuliah() {
               )}
             </div>
 
-            {matkul.dosen && (
-              <div style={{ marginTop: '6px' }}>
-                <MetaRow>
-                  <MetaItem icon="person" text={matkul.dosen} />
-                </MetaRow>
-              </div>
-            )}
+            <DaftarDosen dosen={matkul.dosen} style={{ marginTop: '6px' }} />
           </div>
         </div>
       </div>
@@ -795,9 +789,11 @@ export function DetailMataKuliah() {
                   >
                     Dosen Pengampu
                   </span>
-                  <p className="typescale-body-large" style={{ margin: '2px 0 0 0' }}>
-                    {matkul.dosen || '—'}
-                  </p>
+                  <div className="typescale-body-large" style={{ margin: '2px 0 0 0', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    {pisahDosen(matkul.dosen).length > 0
+                      ? pisahDosen(matkul.dosen).map((nama) => <span key={nama}>{nama}</span>)
+                      : '—'}
+                  </div>
                 </div>
                 <div>
                   <span

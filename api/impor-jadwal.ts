@@ -25,7 +25,7 @@ Balas HANYA dengan satu objek JSON valid, tanpa teks lain dan tanpa markdown, de
       "nama": string,
       "kode": string | null,
       "sks": number | null,
-      "dosen": string | null,
+      "dosen": string[],
       "sesi": [
         {
           "hari": "Senin" | "Selasa" | "Rabu" | "Kamis" | "Jumat" | "Sabtu" | "Minggu",
@@ -45,6 +45,7 @@ Aturan:
 - Jam memakai format 24 jam "HH:mm" (contoh: 07.30 menjadi "07:30", 1:00 PM menjadi "13:00").
 - Jika jam selesai tidak tertulis, isi null. Jika hanya tertulis rentang seperti "07.30-09.10", pisahkan jadi jamMulai dan jamSelesai.
 - tipe "praktikum" bila tertulis praktikum, praktek, lab, atau kode kelas praktikum; selain itu "teori".
+- "dosen" berupa array: satu nama dosen per elemen, lengkap dengan gelarnya. Bila satu mata kuliah diampu beberapa dosen (dipisah titik koma, garis miring, "dan", atau baris baru), tulis masing-masing sebagai elemen terpisah. Bila tidak ada dosen, isi [].
 - Jangan mengarang data yang tidak terlihat di foto; gunakan null.
 - Tulis nama mata kuliah seperti di foto, tetapi rapikan kapitalisasinya bila seluruhnya huruf besar (contoh "BASIS DATA" menjadi "Basis Data"); singkatan tetap huruf besar.
 - Jika foto bukan jadwal kuliah atau tidak terbaca, kembalikan "mataKuliah": [] dan jelaskan di "catatan".

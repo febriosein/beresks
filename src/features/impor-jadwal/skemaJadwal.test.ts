@@ -36,7 +36,7 @@ describe('normalisasiJadwal', () => {
         semester: 'Ganjil 2026/2027',
         mataKuliah: [
           { nama: 'Basis Data', kode: 'IF201', sks: 3, sesi: [{ hari: 'Senin', jamMulai: '07.30', jamSelesai: '10.00', ruang: 'R.301', tipe: 'Teori' }] },
-          { nama: 'basis data', dosen: 'Dr. Ani', sesi: [{ hari: 'Rabu', jamMulai: '13:00', jamSelesai: null, tipe: 'Praktikum Lab' }] },
+          { nama: 'basis data', dosen: 'Dr. Ani; Ir. Budi, M.T.', sesi: [{ hari: 'Rabu', jamMulai: '13:00', jamSelesai: null, tipe: 'Praktikum Lab' }] },
           { nama: 'Kalkulus', sks: '2', sesi: [{ hari: 'Besok', jamMulai: '08:00' }, { hari: 'Selasa', jamMulai: 'pagi' }] },
           { nama: '', sesi: [] },
         ],
@@ -49,7 +49,7 @@ describe('normalisasiJadwal', () => {
     expect(hasil.mataKuliah).toHaveLength(2);
 
     const bd = hasil.mataKuliah[0];
-    expect(bd).toMatchObject({ nama: 'Basis Data', kode: 'IF201', sks: 3, dosen: 'Dr. Ani' });
+    expect(bd).toMatchObject({ nama: 'Basis Data', kode: 'IF201', sks: 3, dosen: ['Dr. Ani', 'Ir. Budi, M.T.'] });
     expect(bd.sesi).toEqual([
       { hari: 1, jamMulai: '07:30', jamSelesai: '10:00', jamSelesaiPerkiraan: false, ruang: 'R.301', tipe: 'teori' },
       // 3 SKS × 50 menit = 2 jam 30 menit
@@ -62,6 +62,24 @@ describe('normalisasiJadwal', () => {
       '2 sesi dilewati karena hari atau jamnya tidak terbaca.',
       'Jam selesai bertanda * tidak tertulis di foto, jadi diperkirakan dari SKS (1 SKS = 50 menit).',
     ]);
+  });
+
+  it('menerima dosen berupa array dan menggabungkan dosen dari baris matkul yang sama', () => {
+    const hasil = normalisasiJadwal(
+      {
+        mataKuliah: [
+          { nama: 'Sistem Digital', dosen: ['Ir. Arie Vatresia, S.T., M.T.I., Ph.D.'], sesi: [] },
+          { nama: 'SISTEM DIGITAL', dosen: ['Ir. Novalio Daratha, S.T., M.Sc., Ph.D.', 'Ir. Arie Vatresia, S.T., M.T.I., Ph.D.'], sesi: [] },
+          { nama: 'Kalkulus', dosen: [], sesi: [] },
+        ],
+      },
+      { menitPerSks: 50 }
+    );
+    expect(hasil.mataKuliah[0].dosen).toEqual([
+      'Ir. Arie Vatresia, S.T., M.T.I., Ph.D.',
+      'Ir. Novalio Daratha, S.T., M.Sc., Ph.D.',
+    ]);
+    expect(hasil.mataKuliah[1].dosen).toEqual([]);
   });
 
   it('memakai durasi SKS dari pengaturan', () => {

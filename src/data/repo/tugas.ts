@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, pastikanPenyimpananAman, pastikanDatabaseTerbuka, type Tugas, type StatusTugas } from '../db.js';
+import { ambilIdMatkulSemester } from './semester.js';
 
 export async function ambilSemuaTugas(matkulId?: number): Promise<Tugas[]> {
   await pastikanDatabaseTerbuka();
@@ -73,9 +74,21 @@ export function useTugas(id?: number): Tugas | undefined {
   }, [id]);
 }
 
+/** Tugas milik mata kuliah di satu semester (bawaan: semester aktif). */
+export function useTugasSemester(semesterId?: number): Tugas[] | undefined {
+  return useLiveQuery(async () => {
+    const ids = await ambilIdMatkulSemester(semesterId);
+    return ids.length > 0 ? db.tugas.where('matkulId').anyOf(ids).toArray() : [];
+  }, [semesterId]);
+}
+
+/** Tugas belum selesai di semester aktif, terlambat & tenggat terdekat lebih dulu. */
 export function useTugasMendesak(limit = 5): Tugas[] | undefined {
   return useLiveQuery(async () => {
-    const semua = await db.tugas.filter((t) => t.status !== 'selesai').toArray();
+    const ids = await ambilIdMatkulSemester();
+    const semua = ids.length > 0
+      ? await db.tugas.where('matkulId').anyOf(ids).filter((t) => t.status !== 'selesai').toArray()
+      : [];
     
     // Urutkan: terlambat duluan, lalu tenggat terdekat
     const diurutkan = semua.sort((a, b) => {

@@ -379,7 +379,7 @@ export function ImporJadwalAi({ siapkanSemester, onSelesai, onBatal }: ImporJadw
       <div role="group" aria-label="Mata kuliah hasil impor" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {jadwal.mataKuliah.map((m, i) => {
           const aktif = dipilih.has(i);
-          const info = [m.kode, m.sks ? `${m.sks} SKS` : null, m.dosen].filter(Boolean).join(' · ');
+          const info = [m.kode, m.sks ? `${m.sks} SKS` : null].filter(Boolean).join(' · ');
           return (
             <button
               key={m.nama}
@@ -419,6 +419,16 @@ export function ImporJadwalAi({ siapkanSemester, onSelesai, onBatal }: ImporJadw
                     {info}
                   </span>
                 )}
+                {m.dosen.map((d) => (
+                  <span
+                    key={d}
+                    className="typescale-body-small"
+                    style={{ display: 'flex', gap: '4px', alignItems: 'flex-start', color: 'var(--md-sys-color-on-surface-variant)' }}
+                  >
+                    <Icon name="person" size="14px" style={{ flexShrink: 0, marginTop: '2px' }} />
+                    {d}
+                  </span>
+                ))}
                 <span style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' }}>
                   {m.sesi.length === 0 ? (
                     <span className="typescale-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>

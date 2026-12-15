@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { TextField, Icon, LabelForm, StepperAngka } from '../../ui/index.js';
+import { TextField, Icon, IconButton, Button, LabelForm, StepperAngka } from '../../ui/index.js';
 import { DAFTAR_WARNA_MATKUL, NAMA_WARNA_MATKUL } from '../../lib/warna.js';
 import { haptic } from '../../lib/haptic.js';
 import { inisialMatkul, type NilaiMatkul } from './nilaiMatkul.js';
@@ -69,6 +70,62 @@ function PratinjauMatkul({ nilai }: { nilai: NilaiMatkul }) {
           {info}
         </span>
       </span>
+    </div>
+  );
+}
+
+const MAKS_DOSEN = 5;
+
+/** Satu kolom per dosen, dengan tombol tambah dan hapus kolom. */
+function DaftarDosenInput({
+  dosen,
+  onChange,
+}: {
+  dosen: string[];
+  onChange: (ubah: (lama: string[]) => string[]) => void;
+}) {
+  // Indeks kolom yang baru ditambahkan, agar langsung difokuskan
+  const [kolomBaru, setKolomBaru] = useState<number | null>(null);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {dosen.map((nama, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <TextField
+            label={dosen.length > 1 ? `Dosen Pengampu ${i + 1}` : 'Dosen Pengampu'}
+            value={nama}
+            onChange={(v) => onChange((lama) => lama.map((x, j) => (j === i ? v : x)))}
+            placeholder="Nama dan gelar dosen"
+            autoFocus={kolomBaru === i}
+            style={{ flex: 1 }}
+          />
+          {dosen.length > 1 && (
+            <IconButton
+              icon="close"
+              ariaLabel={`Hapus dosen ${i + 1}`}
+              onClick={() => {
+                haptic('light');
+                setKolomBaru(null);
+                onChange((lama) => lama.filter((_, j) => j !== i));
+              }}
+            />
+          )}
+        </div>
+      ))}
+      {dosen.length < MAKS_DOSEN && (
+        <Button
+          variant="text"
+          icon="add"
+          onClick={() => {
+            haptic('light');
+            setKolomBaru(dosen.length);
+            onChange((lama) => [...lama, '']);
+          }}
+          style={{ alignSelf: 'flex-start' }}
+        >
+          Tambah dosen
+        </Button>
+      )}
     </div>
   );
 }
@@ -174,11 +231,9 @@ export function FormMataKuliah({
         <StepperAngka label="SKS" value={nilai.sks} min={1} max={8} onChange={(v) => ubah('sks', v)} />
       </div>
 
-      <TextField
-        label="Dosen Pengampu"
-        value={nilai.dosen}
-        onChange={(v) => ubah('dosen', v)}
-        placeholder="Nama dosen"
+      <DaftarDosenInput
+        dosen={nilai.dosen.length > 0 ? nilai.dosen : ['']}
+        onChange={(f) => onChange((lama) => ({ ...lama, dosen: f(lama.dosen.length > 0 ? lama.dosen : ['']) }))}
       />
 
       <TextField

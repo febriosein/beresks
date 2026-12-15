@@ -1,5 +1,6 @@
 import { db, pastikanDatabaseTerbuka } from '../../data/db.js';
 import { dapatkanWarnaMatkulDefault } from '../../lib/warna.js';
+import { gabungDosen } from '../../lib/dosen.js';
 import type { JadwalImpor } from './skemaJadwal.js';
 
 export interface RingkasanImpor {
@@ -34,6 +35,7 @@ export async function terapkanJadwal(jadwal: JadwalImpor, semesterId: number): P
 
     for (const m of jadwal.mataKuliah) {
       const ruangBawaan = ruangTerbanyak(m.sesi.map((s) => s.ruang));
+      const dosen = gabungDosen(m.dosen);
       const ada = matkulAda.find((x) => x.nama.trim().toLowerCase() === m.nama.trim().toLowerCase());
       let matkulId: number;
 
@@ -41,7 +43,7 @@ export async function terapkanJadwal(jadwal: JadwalImpor, semesterId: number): P
         matkulId = ada.id!;
         const lengkapi = {
           ...(!ada.kode && m.kode ? { kode: m.kode } : {}),
-          ...(!ada.dosen && m.dosen ? { dosen: m.dosen } : {}),
+          ...(!ada.dosen && dosen ? { dosen } : {}),
           ...(!ada.ruangDefault && ruangBawaan ? { ruangDefault: ruangBawaan } : {}),
           ...(!ada.sks && m.sks ? { sks: m.sks } : {}),
         };
@@ -55,7 +57,7 @@ export async function terapkanJadwal(jadwal: JadwalImpor, semesterId: number): P
           nama: m.nama,
           kode: m.kode ?? undefined,
           sks: m.sks ?? 3,
-          dosen: m.dosen ?? undefined,
+          dosen,
           ruangDefault: ruangBawaan,
           warna: dapatkanWarnaMatkulDefault(urutanWarna++),
         })) as number;

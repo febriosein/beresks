@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, pastikanDatabaseTerbuka, type SesiKelas } from '../db.js';
+import { ambilIdMatkulSemester } from './semester.js';
 
 export async function ambilSemuaSesi(matkulId?: number): Promise<SesiKelas[]> {
   await pastikanDatabaseTerbuka();
@@ -45,4 +46,15 @@ export function useSesiPerHari(hari: 1 | 2 | 3 | 4 | 5 | 6 | 7): SesiKelas[] | u
 
 export function useSemuaSesi(): SesiKelas[] | undefined {
   return useLiveQuery(() => db.sesiKelas.toArray(), []);
+}
+
+/**
+ * Sesi milik mata kuliah di satu semester (bawaan: semester aktif).
+ * Layar harian/jadwal memakai ini agar sesi dari semester lain tidak ikut tampil.
+ */
+export function useSesiSemester(semesterId?: number): SesiKelas[] | undefined {
+  return useLiveQuery(async () => {
+    const ids = await ambilIdMatkulSemester(semesterId);
+    return ids.length > 0 ? db.sesiKelas.where('matkulId').anyOf(ids).toArray() : [];
+  }, [semesterId]);
 }

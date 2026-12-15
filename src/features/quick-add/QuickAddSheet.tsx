@@ -14,13 +14,16 @@ import { useQuickAddStore } from './useQuickAddStore.js';
 import { parseQuickAdd } from './parseQuickAdd.js';
 import {
   useDaftarMatkul,
-  useSemuaSesi,
+  useSemesterAktif,
+  useMatkul,
+  useSesiSemester,
   tambahTugas,
   ubahTugas,
   hapusTugas,
   ambilTugasById,
 } from '../../data/repo/index.js';
 import { hapusTugasDenganUrungkan } from '../tugas/aksiTugas.js';
+import { ringkasDosen } from '../../lib/dosen.js';
 import { id as localeId } from 'date-fns/locale';
 import {
   cariSesiSedangBerlangsungAtauBaruBerakhir,
@@ -46,9 +49,20 @@ export function QuickAddSheet() {
 
   const isEditMode = mode === 'ubah';
 
-  const daftarMatkulRaw = useDaftarMatkul();
+  // Pilihan matkul & deteksi sesi hanya dari semester aktif; matkul tugas yang
+  // sedang diubah tetap ikut walau dari semester lain
+  const semesterAktif = useSemesterAktif();
+  const matkulSemesterRaw = useDaftarMatkul(semesterAktif?.id);
+  const matkulTerpilihAwal = useMatkul(preselectedMatkulId);
+  const daftarMatkulRaw = useMemo(() => {
+    if (!matkulSemesterRaw) return undefined;
+    if (matkulTerpilihAwal && !matkulSemesterRaw.some((m) => m.id === matkulTerpilihAwal.id)) {
+      return [...matkulSemesterRaw, matkulTerpilihAwal];
+    }
+    return matkulSemesterRaw;
+  }, [matkulSemesterRaw, matkulTerpilihAwal]);
   const daftarMatkul = useMemo(() => daftarMatkulRaw || [], [daftarMatkulRaw]);
-  const daftarSesiRaw = useSemuaSesi();
+  const daftarSesiRaw = useSesiSemester();
   const daftarSesi = useMemo(() => daftarSesiRaw || [], [daftarSesiRaw]);
 
   const [judul, setJudul] = useState(draftJudul);
@@ -315,7 +329,7 @@ export function QuickAddSheet() {
           options={daftarMatkul.map((m) => ({
             value: String(m.id),
             label: m.nama,
-            supportingText: [m.kode, m.dosen].filter(Boolean).join(' · ') || undefined,
+            supportingText: [m.kode, ringkasDosen(m.dosen)].filter(Boolean).join(' · ') || undefined,
             color: m.warna,
           }))}
         />

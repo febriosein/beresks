@@ -1,12 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import {
-  Card,
   Dialog,
   Icon,
   Select,
-  ChipSet,
-  FilterChip,
+  TombolPilihan,
   showSnackbar,
   useRegisterFab,
 } from '../ui/index.js';
@@ -16,8 +14,6 @@ import {
   EmptyState,
   SkeletonCard,
   StatusPill,
-  MetaRow,
-  MetaItem,
 } from '../ui/layout/index.js';
 import {
   useDaftarSemester,
@@ -32,6 +28,8 @@ import {
 } from '../data/repo/index.js';
 import { DAFTAR_WARNA_MATKUL, dapatkanWarnaMatkulDefault } from '../lib/warna.js';
 import { FormMataKuliah } from '../features/matkul/FormMataKuliah.js';
+import { DaftarDosen } from '../features/matkul/DaftarDosen.js';
+import { gabungDosen } from '../lib/dosen.js';
 import { nilaiMatkulBaru, type NilaiMatkul } from '../features/matkul/nilaiMatkul.js';
 import { apakahTerlambat } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
@@ -139,7 +137,7 @@ export function MataKuliah() {
         nama: namaBersih,
         kode: nilaiMatkul.kode.trim() || undefined,
         sks: nilaiMatkul.sks,
-        dosen: nilaiMatkul.dosen.trim() || undefined,
+        dosen: gabungDosen(nilaiMatkul.dosen),
         ruangDefault: nilaiMatkul.ruangDefault.trim() || undefined,
         warna: nilaiMatkul.warna,
       });
@@ -168,29 +166,28 @@ export function MataKuliah() {
         }
       />
 
-      {/* Pilihan Semester jika lebih dari 1 */}
+      {/* Pilihan semester: satu baris, geser horizontal */}
       {daftarSemester.length > 1 && (
-        <div style={{ marginBottom: '16px', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <ChipSet>
-            {daftarSemester.map((sem) => {
-              const isSelected = sem.id === targetSemester?.id;
-              return (
-                <FilterChip
-                  key={sem.id}
-                  label={`${sem.nama}${sem.aktif ? ' ★' : ''}`}
-                  selected={isSelected}
-                  onClick={() => {
-                    haptic('selection');
-                    setSemesterTerpilihId(sem.id!);
-                  }}
-                />
-              );
-            })}
-          </ChipSet>
+        <div
+          role="radiogroup"
+          aria-label="Pilih semester"
+          className="bs-chip-scroll"
+          style={{ display: 'flex', gap: '8px', overflowX: 'auto', margin: '0 -16px 16px', padding: '2px 16px' }}
+        >
+          {daftarSemester.map((sem) => (
+            <TombolPilihan
+              key={sem.id}
+              peran="radio"
+              terpilih={sem.id === targetSemester?.id}
+              onClick={() => setSemesterTerpilihId(sem.id!)}
+            >
+              {sem.nama}
+              {sem.aktif && <span style={{ fontWeight: 400, opacity: 0.8 }}> · aktif</span>}
+            </TombolPilihan>
+          ))}
         </div>
       )}
 
-      {/* Daftar Kartu Mata Kuliah */}
       {isLoading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <SkeletonCard />
@@ -201,205 +198,86 @@ export function MataKuliah() {
         <EmptyState
           icon="menu_book"
           title="Belum ada mata kuliah"
-          description="Tambahkan mata kuliah untuk mulai mengatur jadwal dan mencatat tugas."
-          action={{
-            label: 'Tambah Mata Kuliah',
-            icon: 'add',
-            onClick: bukaDialogTambah,
-          }}
+          description="Tambahkan satu per satu, atau impor sekaligus dari foto jadwal di Pengaturan."
+          action={{ label: 'Tambah Mata Kuliah', icon: 'add', onClick: bukaDialogTambah }}
         />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {daftarMatkul.map((matkul: MataKuliahType) => {
-            const sesiMatkul = semuaSesi.filter((s) => s.matkulId === matkul.id);
-            const tugasAktif = semuaTugas.filter(
-              (t) => t.matkulId === matkul.id && t.status !== 'selesai'
-            );
-            const tugasTerlambat = tugasAktif.filter((t) =>
-              apakahTerlambat(t.tenggat, t.status)
-            );
+            const jumlahSesi = semuaSesi.filter((s) => s.matkulId === matkul.id).length;
+            const tugasAktif = semuaTugas.filter((t) => t.matkulId === matkul.id && t.status !== 'selesai');
+            const tugasTerlambat = tugasAktif.filter((t) => apakahTerlambat(t.tenggat, t.status));
+            const info = [
+              matkul.kode,
+              `${matkul.sks || 0} SKS`,
+              jumlahSesi > 0 ? `${jumlahSesi}× seminggu` : 'belum ada jadwal',
+            ]
+              .filter(Boolean)
+              .join(' · ');
 
             return (
-              <Card
+              <button
                 key={matkul.id}
-                variant="filled"
-                interactive
+                type="button"
+                className="m3-card m3-card--interactive"
                 onClick={() => {
                   haptic('light');
                   navigate(`/matkul/${matkul.id}`);
                 }}
                 style={{
-                  padding: '16px',
-                  position: 'relative',
-                  overflow: 'hidden',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '14px',
+                  width: '100%',
+                  padding: '14px 12px 14px 14px',
+                  textAlign: 'left',
+                  border: 'none',
+                  borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
+                  backgroundColor: 'var(--md-sys-color-surface-container-low)',
+                  color: 'var(--md-sys-color-on-surface)',
+                  fontFamily: 'var(--md-ref-typeface-plain)',
+                  cursor: 'pointer',
                 }}
               >
-                {/* Border aksen vertikal kiri */}
-                <div
+                <span
+                  aria-hidden="true"
                   style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: '5px',
+                    width: '44px',
+                    height: '44px',
+                    flexShrink: 0,
+                    borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
                     backgroundColor: matkul.warna,
-                  }}
-                />
-
-                <div
-                  style={{
+                    color: '#ffffff',
                     display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '14px',
-                    paddingLeft: '4px',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontFamily: 'var(--md-ref-typeface-brand)',
+                    fontWeight: 800,
+                    fontSize: '15px',
                   }}
                 >
-                  {/* Avatar Inisial Berwarna */}
-                  <div
-                    style={{
-                      width: '46px',
-                      height: '46px',
-                      borderRadius: 'var(--md-sys-shape-corner-medium, 14px)',
-                      backgroundColor: matkul.warna,
-                      color: '#ffffff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 800,
-                      fontSize: '15px',
-                      letterSpacing: '0.5px',
-                      flexShrink: 0,
-                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.15)',
-                    }}
-                  >
-                    {getInitials(matkul.nama)}
-                  </div>
+                  {getInitials(matkul.nama)}
+                </span>
 
-                  {/* Konten Utama */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        gap: '8px',
-                      }}
-                    >
-                      <h2
-                        className="typescale-title-medium"
-                        style={{
-                          margin: 0,
-                          fontWeight: 700,
-                          lineHeight: 1.3,
-                          wordBreak: 'break-word',
-                        }}
-                      >
-                        {matkul.nama}
-                      </h2>
+                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <span style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+                    <span className="typescale-title-medium" style={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+                      {matkul.nama}
+                    </span>
+                    {tugasTerlambat.length > 0 ? (
+                      <StatusPill status="terlambat" label={`${tugasTerlambat.length} terlambat`} />
+                    ) : tugasAktif.length > 0 ? (
+                      <StatusPill status="info" icon="assignment" label={`${tugasAktif.length} tugas`} />
+                    ) : null}
+                  </span>
+                  <span className="typescale-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {info}
+                  </span>
+                  <DaftarDosen dosen={matkul.dosen} style={{ marginTop: '2px' }} />
+                </span>
 
-                      {/* Status Pill Tugas */}
-                      {tugasTerlambat.length > 0 ? (
-                        <StatusPill
-                          status="terlambat"
-                          icon="warning"
-                          size="small"
-                          label={`${tugasTerlambat.length} terlambat`}
-                        />
-                      ) : tugasAktif.length > 0 ? (
-                        <StatusPill
-                          status="info"
-                          icon="assignment"
-                          size="small"
-                          label={`${tugasAktif.length} tugas`}
-                        />
-                      ) : null}
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        marginTop: '6px',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      {matkul.kode && (
-                        <span
-                          className="typescale-label-small"
-                          style={{
-                            backgroundColor: 'var(--md-sys-color-surface-container-high)',
-                            padding: '2px 8px',
-                            borderRadius: 'var(--md-sys-shape-corner-small, 6px)',
-                            fontWeight: 700,
-                            color: 'var(--md-sys-color-on-surface-variant)',
-                          }}
-                        >
-                          {matkul.kode}
-                        </span>
-                      )}
-                      <span
-                        className="typescale-body-small"
-                        style={{
-                          color: 'var(--md-sys-color-on-surface-variant)',
-                          fontWeight: 600,
-                        }}
-                      >
-                        {matkul.sks || 0} SKS
-                      </span>
-                      {matkul.ruangDefault && (
-                        <span
-                          className="typescale-body-small"
-                          style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                        >
-                          · R. {matkul.ruangDefault}
-                        </span>
-                      )}
-                    </div>
-
-                    {matkul.dosen && (
-                      <div style={{ marginTop: '8px' }}>
-                        <MetaRow>
-                          <MetaItem icon="person" text={matkul.dosen} />
-                        </MetaRow>
-                      </div>
-                    )}
-
-                    {/* Footer bar kartu */}
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        marginTop: '12px',
-                        paddingTop: '10px',
-                        borderTop: '1px solid var(--md-sys-color-outline-variant)',
-                      }}
-                    >
-                      <span
-                        className="typescale-body-small"
-                        style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                      >
-                        {sesiMatkul.length > 0
-                          ? `${sesiMatkul.length} sesi pertemuan/minggu`
-                          : 'Belum ada jadwal'}
-                      </span>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '2px',
-                          color: 'var(--md-sys-color-primary)',
-                          fontWeight: 700,
-                        }}
-                      >
-                        <span className="typescale-label-medium">Detail</span>
-                        <Icon name="chevron_right" size="18px" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </Card>
+                <Icon name="chevron_right" size="20px" color="var(--md-sys-color-outline)" style={{ alignSelf: 'center', flexShrink: 0 }} />
+              </button>
             );
           })}
         </div>

@@ -9,7 +9,6 @@ import {
 } from '../../ui/index.js';
 import type { MataKuliah, SesiKelas } from '../../data/db.js';
 import {
-  MENIT_PER_SKS,
   geserJam,
   selisihMenit,
   formatDurasi,
@@ -30,7 +29,7 @@ const HARI: { nilai: Hari; singkat: string; nama: string }[] = [
   { nilai: 7, singkat: 'Min', nama: 'Minggu' },
 ];
 
-const PILIHAN_DURASI = [1, 2, 3, 4].map((sks) => sks * MENIT_PER_SKS);
+const PILIHAN_SKS = [1, 2, 3, 4];
 
 interface FormSesiProps {
   nilai: NilaiSesi;
@@ -45,6 +44,8 @@ interface FormSesiProps {
   namaMatkul: (matkulId: number) => string;
   /** Tampilkan error setelah pengguna mencoba menyimpan */
   tampilkanError?: boolean;
+  /** Lama 1 SKS dalam menit (dari Pengaturan) */
+  menitPerSks: number;
 }
 
 /** Form sesi kuliah yang dipakai di layar Jadwal dan Detail Mata Kuliah. */
@@ -56,6 +57,7 @@ export function FormSesi({
   abaikanSesiId,
   namaMatkul,
   tampilkanError = false,
+  menitPerSks,
 }: FormSesiProps) {
   const ubah = (sebagian: Partial<NilaiSesi> | ((lama: NilaiSesi) => Partial<NilaiSesi>)) =>
     onChange((lama) => ({ ...lama, ...(typeof sebagian === 'function' ? sebagian(lama) : sebagian) }));
@@ -139,15 +141,15 @@ export function FormSesi({
         <div>
           <LabelForm id="label-durasi-sesi">Durasi Cepat</LabelForm>
           <div role="radiogroup" aria-labelledby="label-durasi-sesi" className="bs-baris-geser">
-            {PILIHAN_DURASI.map((menit) => (
+            {PILIHAN_SKS.map((sks) => sks * menitPerSks).map((menit) => (
               <TombolPilihan
                 key={menit}
                 peran="radio"
                 terpilih={durasi === menit}
                 onClick={() => ubah((n) => ({ jamSelesai: geserJam(n.jamMulai || '08:00', menit) }))}
-                ariaLabel={`${menit / MENIT_PER_SKS} SKS, ${formatDurasi(menit)}`}
+                ariaLabel={`${menit / menitPerSks} SKS, ${formatDurasi(menit)}`}
               >
-                {menit / MENIT_PER_SKS} SKS · {formatDurasiSingkat(menit)}
+                {menit / menitPerSks} SKS · {formatDurasiSingkat(menit)}
               </TombolPilihan>
             ))}
           </div>

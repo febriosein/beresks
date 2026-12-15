@@ -659,3 +659,46 @@ button.m3-card:focus-visible {
 .bs-baris-geser::-webkit-scrollbar {
   display: none;
 }
+
+/* Progres tak tentu (mis. saat AI membaca foto) */
+.bs-progres {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--md-sys-color-secondary-container);
+}
+
+.bs-progres::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background-color: var(--md-sys-color-primary);
+  animation: bs-progres-geser 1.3s ease-in-out infinite;
+}
+
+@keyframes bs-progres-geser {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+
+/* Baris daftar Pengaturan yang bisa diketuk */
+.bs-baris-pengaturan {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--bs-dur-short, 150ms) ease;
+}
+
+.bs-baris-pengaturan:hover {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 5%, transparent) !important;
+}
+
+.bs-baris-pengaturan:active {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent) !important;
+}
+
+.bs-baris-pengaturan:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}

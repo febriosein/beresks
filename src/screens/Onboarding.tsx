@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -6,8 +6,11 @@ import {
   TextField,
   Select,
   SegmentedButton,
+  Icon,
+  showSnackbar,
   useRegisterFab,
 } from '../ui/index.js';
+import { ImporJadwalAi } from '../features/impor-jadwal/ImporJadwalAi.js';
 import { DateField, TimeField } from '../ui/layout/index.js';
 import { tambahSemester, tambahMatkul, tambahSesi } from '../data/repo/index.js';
 import { dapatkanWarnaMatkulDefault } from '../lib/warna.js';
@@ -53,17 +56,27 @@ export function Onboarding() {
   const [tipeSesi, setTipeSesi] = useState<'teori' | 'praktikum'>('teori');
 
   // Selesai Onboarding
+  // Impor jadwal dari foto (AI) sebagai ganti isian manual di langkah 2
+  const [modeAi, setModeAi] = useState(false);
+
+  // Semester hanya dibuat sekali, walau dipanggil dari impor AI dan tombol selesai
+  const semesterIdRef = useRef<number | null>(null);
+  const buatSemester = async (): Promise<number> => {
+    if (semesterIdRef.current !== null) return semesterIdRef.current;
+    const id = await tambahSemester({
+      nama: namaSemester.trim() || 'Semester Baru',
+      tanggalMulai: new Date(tglMulai).getTime(),
+      tanggalSelesai: new Date(tglSelesai).getTime(),
+      aktif: true,
+    });
+    semesterIdRef.current = id;
+    return id;
+  };
+
   const handleSelesai = async () => {
     haptic('success');
     // 1. Simpan Semester
-    const mulaiMs = new Date(tglMulai).getTime();
-    const selesaiMs = new Date(tglSelesai).getTime();
-    const semId = await tambahSemester({
-      nama: namaSemester.trim() || 'Semester Baru',
-      tanggalMulai: mulaiMs,
-      tanggalSelesai: selesaiMs,
-      aktif: true,
-    });
+    const semId = await buatSemester();
 
     // 2. Jika nama matkul diisi, simpan Matkul & Sesi
     if (namaMatkul.trim()) {
@@ -279,8 +292,30 @@ export function Onboarding() {
           </div>
         )}
 
+        {/* Step 2 (mode AI): Impor jadwal dari foto */}
+        {step === 2 && modeAi && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginTop: '12px' }}>
+            <div>
+              <h2 className="typescale-headline-small" style={{ margin: '0 0 6px 0', fontWeight: 800 }}>
+                Impor dari foto
+              </h2>
+              <p className="typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)', margin: 0 }}>
+                AI membaca foto jadwalmu dan menyiapkan semua mata kuliah serta sesinya.
+              </p>
+            </div>
+            <ImporJadwalAi
+              siapkanSemester={buatSemester}
+              onBatal={() => setModeAi(false)}
+              onSelesai={(r) => {
+                showSnackbar({ message: `Jadwal siap! ${r.matkulBaru} mata kuliah, ${r.sesiBaru} sesi ditambahkan 🎉` });
+                navigate('/');
+              }}
+            />
+          </div>
+        )}
+
         {/* Step 2: Mata Kuliah Pertama */}
-        {step === 2 && (
+        {step === 2 && !modeAi && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginTop: '12px' }}>
             <div>
               <h2 className="typescale-headline-small" style={{ margin: '0 0 6px 0', fontWeight: 800 }}>
@@ -290,6 +325,54 @@ export function Onboarding() {
                 Cukup isi nama mata kuliah, kolom lainnya opsional.
               </p>
             </div>
+
+            {/* Jalan pintas: isi otomatis dari foto */}
+            <button
+              type="button"
+              className="bs-baris-pengaturan"
+              onClick={() => {
+                haptic('light');
+                setModeAi(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '14px',
+                width: '100%',
+                padding: '14px 16px',
+                textAlign: 'left',
+                cursor: 'pointer',
+                color: 'inherit',
+                fontFamily: 'var(--md-ref-typeface-plain)',
+                borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
+                border: '1px solid color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent)',
+                backgroundColor: 'color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent)',
+              }}
+            >
+              <span
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  flexShrink: 0,
+                  borderRadius: '50%',
+                  backgroundColor: 'var(--md-sys-color-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon name="wand_stars" size="22px" color="var(--md-sys-color-on-primary)" />
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="typescale-title-small" style={{ display: 'block', fontWeight: 700 }}>
+                  Punya foto jadwal?
+                </span>
+                <span className="typescale-body-small" style={{ display: 'block', color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  Biar AI mengisi semua mata kuliah dan jadwalmu sekaligus
+                </span>
+              </span>
+              <Icon name="chevron_right" size="20px" color="var(--md-sys-color-outline)" />
+            </button>
 
             <TextField
               label="Nama Mata Kuliah"
@@ -419,7 +502,10 @@ export function Onboarding() {
           <Button
             variant="text"
             icon="arrow_back"
-            onClick={() => gantiStep((step - 1) as any)}
+            onClick={() => {
+              setModeAi(false);
+              gantiStep((step - 1) as any);
+            }}
           >
             Kembali
           </Button>
@@ -446,7 +532,7 @@ export function Onboarding() {
           </Button>
         )}
 
-        {step === 2 && (
+        {step === 2 && !modeAi && (
           <Button
             variant="filled"
             trailingIcon="arrow_forward"

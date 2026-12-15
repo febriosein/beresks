@@ -50,6 +50,8 @@ export interface Pengaturan {
   tema: 'sistem' | 'terang' | 'gelap';
   waktuPengingatDefault: string;
   hariAwalMinggu: 1 | 7;
+  /** Lama satu SKS tatap muka dalam menit (bawaan 50) */
+  menitPerSks: number;
 }
 
 export const DATABASE_NAME = 'KuliahKuDB_v2';

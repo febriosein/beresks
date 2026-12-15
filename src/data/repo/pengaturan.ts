@@ -6,7 +6,17 @@ export const PENGATURAN_DEFAULT: Pengaturan = {
   tema: 'sistem',
   waktuPengingatDefault: '08:00',
   hariAwalMinggu: 1,
+  menitPerSks: 50,
 };
+
+/** Batas wajar durasi 1 SKS (menit) */
+export const MENIT_PER_SKS_MIN = 30;
+export const MENIT_PER_SKS_MAX = 120;
+
+/** Lengkapi data lama yang belum punya field baru dengan nilai bawaan. */
+function lengkapi(data: Partial<Pengaturan> | undefined): Pengaturan {
+  return { ...PENGATURAN_DEFAULT, ...data, id: 1 };
+}
 
 export async function ambilPengaturan(): Promise<Pengaturan> {
   await pastikanDatabaseTerbuka();
@@ -19,12 +29,12 @@ export async function ambilPengaturan(): Promise<Pengaturan> {
     }
     return PENGATURAN_DEFAULT;
   }
-  return ada;
+  return lengkapi(ada);
 }
 
 export async function simpanPengaturan(data: Partial<Omit<Pengaturan, 'id'>>): Promise<void> {
   await pastikanDatabaseTerbuka();
-  const current = (await db.pengaturan.get(1)) ?? PENGATURAN_DEFAULT;
+  const current = lengkapi(await db.pengaturan.get(1));
   await db.pengaturan.put({
     ...current,
     ...data,
@@ -35,8 +45,7 @@ export async function simpanPengaturan(data: Partial<Omit<Pengaturan, 'id'>>): P
 export function usePengaturan(): Pengaturan {
   const data = useLiveQuery(async () => {
     await pastikanDatabaseTerbuka();
-    const item = await db.pengaturan.get(1);
-    return item ?? PENGATURAN_DEFAULT;
+    return lengkapi(await db.pengaturan.get(1));
   }, []);
 
   return data ?? PENGATURAN_DEFAULT;

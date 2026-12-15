@@ -12,8 +12,8 @@ export interface NilaiSesi {
   tipe: 'teori' | 'praktikum';
 }
 
-/** Lama satu SKS tatap muka (menit) */
-export const MENIT_PER_SKS = 50;
+/** Lama satu SKS tatap muka (menit) bila pengaturan belum diubah */
+export const MENIT_PER_SKS_BAWAAN = 50;
 
 const dua = (n: number) => String(n).padStart(2, '0');
 

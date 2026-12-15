@@ -22,11 +22,11 @@ import {
   ubahSesi,
   hapusSesi,
   type SesiKelas,
+  usePengaturan,
 } from '../data/repo/index.js';
 import { parseWaktuKeMenit, apakahSesiBentrok } from '../features/jadwal/sesiHelpers.js';
 import { FormSesi } from '../features/jadwal/FormSesi.js';
 import {
-  MENIT_PER_SKS,
   geserJam,
   errorJamSesi,
   type NilaiSesi,
@@ -40,6 +40,7 @@ export function Jadwal() {
   const daftarMatkul = useMemo(() => daftarMatkulRaw || [], [daftarMatkulRaw]);
   const semuaSesiRaw = useSemuaSesi();
   const daftarSesi = useMemo(() => semuaSesiRaw || [], [semuaSesiRaw]);
+  const { menitPerSks } = usePengaturan();
 
   // Mode Tampilan: 'hari' | 'minggu'
   const [modeTampilan, setModeTampilan] = useState<'hari' | 'minggu'>('hari');
@@ -84,7 +85,7 @@ export function Jadwal() {
         hari: hariTerpilih,
         jamMulai: '08:00',
         // Durasi bawaan mengikuti SKS mata kuliah (1 SKS = 50 menit)
-        jamSelesai: geserJam('08:00', (matkulAwal.sks || 2) * MENIT_PER_SKS),
+        jamSelesai: geserJam('08:00', (matkulAwal.sks || 2) * menitPerSks),
         ruang: matkulAwal.ruangDefault || '',
         tipe: 'teori',
       });
@@ -523,6 +524,7 @@ export function Jadwal() {
           abaikanSesiId={editSesiId}
           namaMatkul={(id) => daftarMatkul.find((m) => m.id === id)?.nama ?? 'mata kuliah lain'}
           tampilkanError={cobaSimpanSesi}
+          menitPerSks={menitPerSks}
         />
       </Dialog>
     </Screen>

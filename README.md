@@ -216,6 +216,15 @@ Anda dapat menekan tombol tambah tugas cepat (FAB) kapan saja. Masukkan judul tu
 - **Ekspor Cadangan**: Unduh cadangan lengkap yang mencakup daftar semester, seluruh mata kuliah, jadwal sesi, tugas, dan preferensi pengguna dalam berkas `beresks_backup.json`.
 - **Pulihkan Cadangan**: Unggah berkas JSON cadangan yang pernah dibuat. Sistem akan memvalidasi skema data secara ketat sebelum menimpa database lokal untuk memastikan integritas data.
 
+### 4. Impor Jadwal dari Foto (AI)
+- Tersedia di **Pengaturan → Impor dari foto** dan di langkah 2 onboarding (**Punya foto jadwal?**).
+- Foto KRS/jadwal dikompres di browser, lalu dikirim ke fungsi server `POST /api/impor-jadwal` ([api/impor-jadwal.ts](api/impor-jadwal.ts)) yang memanggil model **DeepSeek-V4.1-Flash-1214** di [Deploy](https://docs.deploy.com/deepseek-v4-1-flash-1214). AI mengembalikan JSON jadwal, aplikasi menampilkan pratinjau, dan pengguna memilih mata kuliah yang diterapkan. Hasilnya juga bisa diunduh sebagai JSON, dan file JSON dengan format yang sama bisa diimpor tanpa AI.
+- API Deploy tidak mengizinkan panggilan langsung dari browser (CORS), jadi kunci API hanya ada di server:
+  - **Vercel**: Project Settings → Environment Variables → tambahkan `DEPLOY_API_KEY`, lalu redeploy. Fungsi `api/` dan rewrite SPA sudah diatur di [vercel.json](vercel.json).
+  - **Lokal** (`npm run dev`): salin `.env.example` menjadi `.env.local` lalu isi `DEPLOY_API_KEY`. Vite meneruskan `/api/impor-jadwal` ke handler yang sama.
+- Jangan pernah memberi awalan `VITE_` pada kunci ini, karena variabel `VITE_*` ikut masuk ke kode browser.
+- Durasi **1 SKS** (bawaan 50 menit) bisa diubah di Pengaturan; dipakai untuk durasi cepat sesi dan memperkirakan jam selesai yang tidak tertulis di foto.
+
 ---
 
 ## 🏛️ Arsitektur & Desain

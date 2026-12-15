@@ -66,10 +66,12 @@ interface StepperAngkaProps {
   max?: number;
   /** Satuan di belakang angka, mis. "SKS" */
   satuan?: string;
+  /** Besar perubahan per ketukan (bawaan 1) */
+  langkah?: number;
 }
 
 /** Isian angka dengan tombol − dan + (lebih mudah daripada mengetik di ponsel). */
-export function StepperAngka({ label, value, onChange, min = 0, max = 99, satuan }: StepperAngkaProps) {
+export function StepperAngka({ label, value, onChange, min = 0, max = 99, satuan, langkah = 1 }: StepperAngkaProps) {
   const ubah = (delta: number) => {
     const baru = Math.min(max, Math.max(min, value + delta));
     if (baru !== value) {
@@ -94,7 +96,7 @@ export function StepperAngka({ label, value, onChange, min = 0, max = 99, satuan
           icon="remove"
           ariaLabel={`Kurangi ${label}`}
           disabled={value <= min}
-          onClick={() => ubah(-1)}
+          onClick={() => ubah(-langkah)}
         />
         <span
           aria-live="polite"
@@ -115,7 +117,7 @@ export function StepperAngka({ label, value, onChange, min = 0, max = 99, satuan
           icon="add"
           ariaLabel={`Tambah ${label}`}
           disabled={value >= max}
-          onClick={() => ubah(1)}
+          onClick={() => ubah(langkah)}
         />
       </div>
     </FieldFrame>

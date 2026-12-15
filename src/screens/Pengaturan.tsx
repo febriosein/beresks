@@ -1,17 +1,20 @@
 import { useState, useRef, useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import {
-  Card,
   Button,
   IconButton,
   Dialog,
   TextField,
   Icon,
   SegmentedButton,
+  StepperAngka,
+  TombolPilihan,
+  LabelForm,
   showSnackbar,
   useRegisterFab,
 } from '../ui/index.js';
-import { Screen, ScreenHeader, DateField } from '../ui/layout/index.js';
+import { Screen, DateField } from '../ui/layout/index.js';
 import {
   useDaftarSemester,
   useSemesterAktif,
@@ -23,6 +26,8 @@ import {
   hapusSemester,
   usePengaturan,
   simpanPengaturan,
+  MENIT_PER_SKS_MIN,
+  MENIT_PER_SKS_MAX,
   type Semester,
 } from '../data/repo/index.js';
 import {
@@ -33,8 +38,113 @@ import {
   type BackupPayload,
 } from '../features/backup/backupRestore.js';
 import { hasilkanIcs, unduhFileIcs } from '../features/ics/exportIcs.js';
+import { ImporJadwalAi } from '../features/impor-jadwal/ImporJadwalAi.js';
+import { formatDurasi } from '../features/jadwal/formSesiHelpers.js';
 import { format, addMonths } from 'date-fns';
+import { id as localeId } from 'date-fns/locale';
 import { haptic } from '../lib/haptic.js';
+
+/* -------------------------------------------------------------------------- */
+/*  Blok tampilan daftar pengaturan                                            */
+/* -------------------------------------------------------------------------- */
+
+function Grup({ judul, children }: { judul: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2
+        className="typescale-label-large"
+        style={{
+          margin: '0 0 8px 4px',
+          fontWeight: 700,
+          color: 'var(--md-sys-color-primary)',
+        }}
+      >
+        {judul}
+      </h2>
+      <div
+        style={{
+          borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
+          backgroundColor: 'var(--md-sys-color-surface-container-low)',
+          border: '1px solid var(--md-sys-color-outline-variant)',
+          overflow: 'hidden',
+        }}
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
+interface BarisProps {
+  icon: string;
+  judul: ReactNode;
+  keterangan?: ReactNode;
+  /** Nilai ringkas di kanan, mis. "50 menit" */
+  nilai?: ReactNode;
+  /** Kontrol kustom di kanan (menggantikan nilai + panah) */
+  trailing?: ReactNode;
+  onClick?: () => void;
+  pertama?: boolean;
+}
+
+function Baris({ icon, judul, keterangan, nilai, trailing, onClick, pertama }: BarisProps) {
+  const isi = (
+    <>
+      <Icon name={icon} size="24px" color="var(--md-sys-color-on-surface-variant)" style={{ flexShrink: 0 }} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span className="typescale-body-large" style={{ display: 'block', fontWeight: 600, color: 'var(--md-sys-color-on-surface)' }}>
+          {judul}
+        </span>
+        {keterangan && (
+          <span className="typescale-body-small" style={{ display: 'block', color: 'var(--md-sys-color-on-surface-variant)', marginTop: '1px' }}>
+            {keterangan}
+          </span>
+        )}
+      </span>
+      {trailing ?? (
+        <>
+          {nilai && (
+            <span className="typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)', whiteSpace: 'nowrap' }}>
+              {nilai}
+            </span>
+          )}
+          {onClick && <Icon name="chevron_right" size="20px" color="var(--md-sys-color-outline)" style={{ flexShrink: 0 }} />}
+        </>
+      )}
+    </>
+  );
+
+  const gaya = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '16px',
+    width: '100%',
+    minHeight: '64px',
+    padding: '10px 16px',
+    boxSizing: 'border-box' as const,
+    background: 'none',
+    borderStyle: 'solid',
+    borderColor: 'var(--md-sys-color-outline-variant)',
+    borderWidth: pertama ? 0 : '1px 0 0 0',
+    textAlign: 'left' as const,
+    fontFamily: 'var(--md-ref-typeface-plain)',
+    color: 'inherit',
+  };
+
+  return onClick ? (
+    <button type="button" className="bs-baris-pengaturan" onClick={onClick} style={{ ...gaya, cursor: 'pointer' }}>
+      {isi}
+    </button>
+  ) : (
+    <div style={gaya}>{isi}</div>
+  );
+}
+
+const PRESET_MENIT_SKS = [45, 50, 60];
+
+/* -------------------------------------------------------------------------- */
+/*  Layar Pengaturan                                                           */
+/* -------------------------------------------------------------------------- */
 
 export function Pengaturan() {
   const navigate = useNavigate();
@@ -45,47 +155,56 @@ export function Pengaturan() {
   const daftarTugas = useDaftarTugas() || [];
   const pengaturan = usePengaturan();
 
-  useRegisterFab({ hide: true, label: '', icon: '', onClick: () => { } });
+  useRegisterFab({ hide: true, label: '', icon: '', onClick: () => {} });
 
-  // State Dialog Tambah Semester
+  // Dialog: tambah semester
   const [dialogSemesterOpen, setDialogSemesterOpen] = useState(false);
   const [namaSemester, setNamaSemester] = useState('');
   const [tglMulai, setTglMulai] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [tglSelesai, setTglSelesai] = useState(() => format(addMonths(new Date(), 6), 'yyyy-MM-dd'));
 
-  // State Konfirmasi Restore
+  // Dialog: hapus semester
+  const [semesterDihapus, setSemesterDihapus] = useState<Semester | null>(null);
+
+  // Dialog: durasi SKS
+  const [dialogSksOpen, setDialogSksOpen] = useState(false);
+  const [menitSks, setMenitSks] = useState(pengaturan.menitPerSks);
+
+  // Dialog: impor jadwal AI
+  const [dialogImporOpen, setDialogImporOpen] = useState(false);
+  const [kunciImpor, setKunciImpor] = useState(0);
+
+  // Dialog: konfirmasi pulihkan
   const [dialogRestoreOpen, setDialogRestoreOpen] = useState(false);
   const [payloadRestore, setPayloadRestore] = useState<BackupPayload | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // State PWA Install Prompt
+  // Pasang aplikasi (PWA)
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [isIos] = useState(() => typeof window !== 'undefined' && /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase()));
-  const [isStandalone] = useState(() => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || Boolean((window.navigator as any).standalone)));
+  const [isStandalone] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(display-mode: standalone)').matches || Boolean((window.navigator as any).standalone))
+  );
 
   useEffect(() => {
-    // Tangkap event beforeinstallprompt
     const handler = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e);
     };
     window.addEventListener('beforeinstallprompt', handler);
-
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
   const handleInstallClick = async () => {
-    if (installPrompt) {
-      haptic('light');
-      installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        setInstallPrompt(null);
-      }
-    }
+    if (!installPrompt) return;
+    haptic('light');
+    installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') setInstallPrompt(null);
   };
 
-  // Tambah Semester
   const handleSimpanSemester = async () => {
     if (!namaSemester.trim()) return;
     haptic('success');
@@ -96,54 +215,62 @@ export function Pengaturan() {
       aktif: true,
     });
     setDialogSemesterOpen(false);
-    showSnackbar({ message: 'Semester baru dibuat dan diaktifkan' });
     await aktifkanSemester(sId);
+    showSnackbar({ message: 'Semester baru dibuat dan diaktifkan' });
   };
 
-  // Ekspor Kalender .ics
+  const handleHapusSemester = async () => {
+    if (!semesterDihapus?.id) return;
+    haptic('warning');
+    await hapusSemester(semesterDihapus.id);
+    setSemesterDihapus(null);
+    showSnackbar({ message: `Semester "${semesterDihapus.nama}" dihapus` });
+  };
+
+  const handleSimpanSks = async () => {
+    haptic('success');
+    await simpanPengaturan({ menitPerSks: menitSks });
+    setDialogSksOpen(false);
+    showSnackbar({ message: `1 SKS sekarang ${formatDurasi(menitSks)}` });
+  };
+
+  const siapkanSemesterImpor = async (): Promise<number> => {
+    if (semesterAktif?.id) return semesterAktif.id;
+    const sekarang = Date.now();
+    return tambahSemester({ nama: 'Semester 1', tanggalMulai: sekarang, tanggalSelesai: sekarang + 180 * 86_400_000, aktif: true });
+  };
+
   const handleEksporIcs = () => {
     if (!semesterAktif) {
       haptic('warning');
       showSnackbar({ message: 'Tidak ada semester aktif untuk diekspor' });
       return;
     }
-
     haptic('light');
-    const icsText = hasilkanIcs({
-      semester: semesterAktif,
-      daftarMatkul,
-      daftarSesi,
-      daftarTugas,
-    });
-
+    const icsText = hasilkanIcs({ semester: semesterAktif, daftarMatkul, daftarSesi, daftarTugas });
     unduhFileIcs(icsText, `jadwal_${semesterAktif.nama.toLowerCase().replace(/\s+/g, '_')}.ics`);
     showSnackbar({ message: 'Kalender .ics berhasil diunduh' });
   };
 
-  // Ekspor Backup JSON
   const handleEksporBackup = async () => {
     haptic('light');
-    const backup = await buatBackupData();
-    unduhFileBackup(backup);
+    unduhFileBackup(await buatBackupData());
     showSnackbar({ message: 'Cadangan data berhasil diunduh' });
   };
 
-  // Handler Pilih File Restore
   const handlePilihFileRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const rawJson = JSON.parse(event.target?.result as string);
-        const hasilValidasi = validasiBackupData(rawJson);
+        const hasilValidasi = validasiBackupData(JSON.parse(event.target?.result as string));
         if (!hasilValidasi.valid || !hasilValidasi.data) {
           haptic('error');
           showSnackbar({ message: `Gagal: ${hasilValidasi.pesan || 'Format file salah'}` });
           return;
         }
-
         haptic('light');
         setPayloadRestore(hasilValidasi.data);
         setDialogRestoreOpen(true);
@@ -153,11 +280,8 @@ export function Pengaturan() {
       }
     };
     reader.readAsText(file);
-    // Reset file input agar bisa dipilih ulang
-    e.target.value = '';
   };
 
-  // Konfirmasi Pulihkan Backup
   const handleKonfirmasiRestore = async () => {
     if (!payloadRestore) return;
     haptic('success');
@@ -168,333 +292,278 @@ export function Pengaturan() {
     navigate('/');
   };
 
+  const tampilkanPasang = !isStandalone && (installPrompt || isIos);
+  const rentangSemester = (s: Semester) =>
+    `${format(new Date(s.tanggalMulai), 'd MMM yyyy', { locale: localeId })} – ${format(new Date(s.tanggalSelesai), 'd MMM yyyy', { locale: localeId })}`;
+
   return (
     <Screen size="normal">
-      {/* Top Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+      {/* Kepala */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', margin: '0 0 20px -8px' }}>
         <IconButton
           icon="arrow_back"
-          ariaLabel="Kembali ke Beranda"
+          ariaLabel="Kembali"
           onClick={() => {
             haptic('light');
-            navigate('/');
+            // Kembali ke layar sebelumnya; bila dibuka langsung, ke beranda
+            if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
+            else navigate('/');
           }}
         />
-        <div style={{ flex: 1 }}>
-          <ScreenHeader
-            title="Pengaturan"
-            subtitle="Semester, kalender, cadangan & info PWA"
-          />
-        </div>
+        <h1 className="typescale-headline-small" style={{ margin: 0, fontWeight: 800 }}>
+          Pengaturan
+        </h1>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        {/* SEKSI TEMA TAMPILAN */}
-        <Card
-          variant="outlined"
-          style={{
-            padding: '16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                backgroundColor: 'var(--md-sys-color-secondary-container)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--md-sys-color-on-secondary-container)',
-                flexShrink: 0,
-              }}
-            >
-              <Icon name="palette" size="22px" />
-            </div>
-            <div>
-              <h2 className="typescale-title-medium" style={{ margin: 0, fontWeight: 700 }}>
-                Tema Tampilan
-              </h2>
-              <p
-                className="typescale-body-small"
-                style={{ margin: 0, color: 'var(--md-sys-color-on-surface-variant)' }}
-              >
-                Pilih mode terang, gelap, atau otomatis mengikuti sistem
-              </p>
-            </div>
-          </div>
-
-          <SegmentedButton
-            segments={[
-              { value: 'sistem', label: 'Sistem', icon: 'devices' },
-              { value: 'terang', label: 'Terang', icon: 'light_mode' },
-              { value: 'gelap', label: 'Gelap', icon: 'dark_mode' },
-            ]}
-            selected={pengaturan.tema || 'sistem'}
-            onChange={(val) => {
-              haptic('selection');
-              simpanPengaturan({ tema: val as any });
-              showSnackbar({ message: `Tema diubah ke mode ${val}` });
-            }}
-            style={{ width: '100%', marginTop: '4px' }}
-          />
-        </Card>
-
-        {/* SEKSI 1: PASANG APLIKASI (PWA) */}
-        {!isStandalone && (
-          <Card
-            variant="filled"
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        {/* Ajakan pasang aplikasi */}
+        {tampilkanPasang && (
+          <div
             style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '14px',
+              padding: '14px 16px',
+              borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
               backgroundColor: 'var(--md-sys-color-primary-container)',
               color: 'var(--md-sys-color-on-primary-container)',
-              padding: '16px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
-              <Icon name="install_mobile" size="28px" />
-              <div>
-                <h2 className="typescale-title-medium" style={{ margin: 0, fontWeight: 700 }}>
-                  Pasang BereSKS di Layar Utama
-                </h2>
-                <p className="typescale-body-small" style={{ opacity: 0.9, margin: 0 }}>
-                  Akses instan seperti aplikasi native dan 100% offline.
-                </p>
+            <Icon name="install_mobile" size="24px" style={{ flexShrink: 0 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="typescale-title-small" style={{ fontWeight: 700 }}>
+                Pasang di layar utama
+              </div>
+              <div className="typescale-body-small" style={{ opacity: 0.9 }}>
+                {installPrompt
+                  ? 'Buka lebih cepat dan tetap jalan tanpa internet.'
+                  : 'Di Safari: ketuk Bagikan, lalu "Tambah ke Layar Utama".'}
               </div>
             </div>
-
             {installPrompt && (
-              <Button
-                variant="filled"
-                icon="download"
-                onClick={handleInstallClick}
-                style={{
-                  backgroundColor: 'var(--md-sys-color-primary)',
-                  color: 'var(--md-sys-color-on-primary)',
-                  width: '100%',
-                  fontWeight: 700,
-                  marginTop: '8px',
-                }}
-              >
-                Pasang ke Layar Beranda
+              <Button variant="filled" onClick={handleInstallClick}>
+                Pasang
               </Button>
             )}
-
-            {isIos && (
-              <p className="typescale-body-small" style={{ margin: 0, opacity: 0.9 }}>
-                Di Safari iOS: Ketuk tombol <strong>Bagikan</strong> (ikon kotak panah ke atas) lalu pilih <strong>Tambah ke Layar Utama</strong>.
-              </p>
-            )}
-          </Card>
+          </div>
         )}
 
-        {/* SEKSI 2: MANAJEMEN SEMESTER */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <h2 className="typescale-title-medium" style={{ margin: 0, fontWeight: 700 }}>
-              Daftar Semester
-            </h2>
-            <Button
-              variant="text"
-              icon="add"
-              onClick={() => {
-                haptic('light');
-                setNamaSemester('');
-                setDialogSemesterOpen(true);
-              }}
-            >
-              Semester Baru
-            </Button>
-          </div>
+        {/* Jadwal kuliah */}
+        <Grup judul="Jadwal Kuliah">
+          <Baris
+            pertama
+            icon="wand_stars"
+            judul="Impor dari foto"
+            keterangan="AI mengisi mata kuliah dan jadwal dari foto KRS"
+            onClick={() => {
+              haptic('light');
+              setKunciImpor((k) => k + 1);
+              setDialogImporOpen(true);
+            }}
+          />
+          <Baris
+            icon="timer"
+            judul="Durasi 1 SKS"
+            keterangan="Dipakai untuk durasi sesi dan perkiraan jam selesai"
+            nilai={`${pengaturan.menitPerSks} menit`}
+            onClick={() => {
+              haptic('light');
+              setMenitSks(pengaturan.menitPerSks);
+              setDialogSksOpen(true);
+            }}
+          />
+        </Grup>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {daftarSemester.map((sem: Semester) => (
-              <Card
-                key={sem.id}
-                variant={sem.aktif ? 'filled' : 'outlined'}
-                style={{
-                  padding: '14px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  borderLeft: sem.aktif ? '5px solid var(--md-sys-color-primary)' : undefined,
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <h3 className="typescale-title-medium" style={{ margin: 0, fontWeight: 700 }}>
-                      {sem.nama}
-                    </h3>
-                    {sem.aktif && (
-                      <span
-                        className="typescale-label-small"
-                        style={{
-                          backgroundColor: 'var(--md-sys-color-primary)',
-                          color: 'var(--md-sys-color-on-primary)',
-                          padding: '2px 8px',
-                          borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
-                          fontWeight: 'bold',
-                        }}
-                      >
-                        Aktif
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className="typescale-body-small"
-                    style={{ color: 'var(--md-sys-color-on-surface-variant)', margin: '4px 0 0 0' }}
-                  >
-                    {format(new Date(sem.tanggalMulai), 'd MMM yyyy')} – {format(new Date(sem.tanggalSelesai), 'd MMM yyyy')}
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', gap: '4px' }}>
-                  {!sem.aktif && (
+        {/* Semester */}
+        <Grup judul="Semester">
+          {daftarSemester.map((sem, i) => (
+            <Baris
+              key={sem.id}
+              pertama={i === 0}
+              icon={sem.aktif ? 'check_circle' : 'school'}
+              judul={sem.nama}
+              keterangan={rentangSemester(sem)}
+              trailing={
+                <span style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                  {sem.aktif ? (
+                    <span
+                      className="typescale-label-medium"
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
+                        backgroundColor: 'var(--md-sys-color-secondary-container)',
+                        color: 'var(--md-sys-color-on-secondary-container)',
+                        fontWeight: 700,
+                      }}
+                    >
+                      Aktif
+                    </span>
+                  ) : (
                     <Button
                       variant="text"
                       onClick={async () => {
                         haptic('selection');
                         await aktifkanSemester(sem.id!);
-                        showSnackbar({ message: `Semester aktif diubah ke ${sem.nama}` });
+                        showSnackbar({ message: `Semester aktif: ${sem.nama}` });
                       }}
                     >
                       Aktifkan
                     </Button>
                   )}
                   {daftarSemester.length > 1 && (
-                    <IconButton
-                      icon="delete"
-                      ariaLabel="Hapus Semester"
-                      onClick={async () => {
-                        haptic('warning');
-                        await hapusSemester(sem.id!);
-                        showSnackbar({ message: 'Semester dihapus' });
-                      }}
-                    />
+                    <IconButton icon="delete" ariaLabel={`Hapus ${sem.nama}`} onClick={() => setSemesterDihapus(sem)} />
                   )}
-                </div>
-              </Card>
-            ))}
-          </div>
-        </div>
-
-        {/* SEKSI 3: KALENDER & PENGINGAT (.ICS) */}
-        <div>
-          <h2 className="typescale-title-medium" style={{ margin: '0 0 8px 0', fontWeight: 700 }}>
-            Ekspor Kalender
-          </h2>
-          <Card variant="outlined" style={{ padding: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' }}>
-              <Icon name="event_upcoming" size="32px" color="var(--md-sys-color-primary)" />
-              <div>
-                <h3 className="typescale-title-small" style={{ margin: 0, fontWeight: 700 }}>
-                  Sinkronkan ke Google Calendar / Apple Calendar
-                </h3>
-                <p className="typescale-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)', marginTop: '2px' }}>
-                  Unduh berkas .ics berisi jadwal kelas mingguan berulang dan pengingat alarm tugas.
-                </p>
-              </div>
-            </div>
-            <Button
-              variant="outlined"
-              icon="calendar_month"
-              onClick={handleEksporIcs}
-              style={{ width: '100%', fontWeight: 700 }}
-            >
-              Unduh Berkas Kalender (.ics)
-            </Button>
-          </Card>
-        </div>
-
-        {/* SEKSI 4: CADANGAN DATA (BACKUP & RESTORE) */}
-        <div>
-          <h2 className="typescale-title-medium" style={{ margin: '0 0 8px 0', fontWeight: 700 }}>
-            Cadangan & Pemulihan (Offline)
-          </h2>
-          <Card variant="outlined" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <p className="typescale-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)', margin: 0 }}>
-              Semua data BereSKS disimpan di IndexedDB perangkatmu. Kamu bisa mengekspornya ke satu berkas JSON atau memulihkannya kapan pun.
-            </p>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <Button
-                variant="outlined"
-                icon="file_download"
-                onClick={handleEksporBackup}
-                style={{ fontWeight: 600 }}
-              >
-                Ekspor JSON
-              </Button>
-
-              <Button
-                variant="outlined"
-                icon="file_upload"
-                onClick={() => {
-                  haptic('light');
-                  fileInputRef.current?.click();
-                }}
-                style={{ fontWeight: 600 }}
-              >
-                Pulihkan JSON
-              </Button>
-            </div>
-
-            {/* Hidden File Input */}
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept=".json"
-              style={{ display: 'none' }}
-              onChange={handlePilihFileRestore}
+                </span>
+              }
             />
-          </Card>
-        </div>
+          ))}
+          <Baris
+            pertama={daftarSemester.length === 0}
+            icon="add"
+            judul="Tambah semester"
+            onClick={() => {
+              haptic('light');
+              setNamaSemester('');
+              setDialogSemesterOpen(true);
+            }}
+          />
+        </Grup>
 
-        {/* SEKSI 5: TENTANG BERESKS */}
-        <div>
-          <Card variant="filled" style={{ padding: '20px 16px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                backgroundColor: '#ffffff',
-                padding: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-              }}
-            >
-              <img
-                src="/logo.png"
-                alt="Logo BereSKS"
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              />
+        {/* Tampilan */}
+        <Grup judul="Tampilan">
+          <div style={{ padding: '14px 16px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <Icon name="palette" size="24px" color="var(--md-sys-color-on-surface-variant)" />
+              <span className="typescale-body-large" style={{ fontWeight: 600 }}>
+                Tema
+              </span>
             </div>
-            <h3 className="typescale-title-medium" style={{ margin: '10px 0 2px 0', fontWeight: 800 }}>
-              BereSKS v1.5.1
-            </h3>
-          </Card>
+            <SegmentedButton
+              fullWidth
+              segments={[
+                { value: 'sistem', label: 'Otomatis', icon: 'devices' },
+                { value: 'terang', label: 'Terang', icon: 'light_mode' },
+                { value: 'gelap', label: 'Gelap', icon: 'dark_mode' },
+              ]}
+              selected={pengaturan.tema || 'sistem'}
+              onChange={(val) => {
+                haptic('selection');
+                simpanPengaturan({ tema: val as 'sistem' | 'terang' | 'gelap' });
+              }}
+            />
+          </div>
+        </Grup>
+
+        {/* Data */}
+        <Grup judul="Data & Cadangan">
+          <Baris pertama icon="calendar_month" judul="Ekspor ke kalender" keterangan="File .ics untuk Google atau Apple Calendar" onClick={handleEksporIcs} />
+          <Baris icon="file_download" judul="Cadangkan data" keterangan="Simpan semua data ke file JSON" onClick={handleEksporBackup} />
+          <Baris
+            icon="file_upload"
+            judul="Pulihkan cadangan"
+            keterangan="Ganti data dengan isi file cadangan"
+            onClick={() => {
+              haptic('light');
+              fileInputRef.current?.click();
+            }}
+          />
+          <input type="file" ref={fileInputRef} accept=".json" style={{ display: 'none' }} onChange={handlePilihFileRestore} />
+        </Grup>
+
+        {/* Tentang */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '4px 0 8px' }}>
+          <img
+            src="/logo.png"
+            alt=""
+            width={28}
+            height={28}
+            style={{ borderRadius: '8px', backgroundColor: '#ffffff', padding: '2px', boxSizing: 'border-box' }}
+          />
+          <span className="typescale-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            BereSKS v{__APP_VERSION__} · Data tersimpan di perangkat ini
+          </span>
         </div>
       </div>
 
-      {/* Dialog Tambah Semester */}
+      {/* Dialog: impor jadwal dari foto */}
+      <Dialog
+        open={dialogImporOpen}
+        onClose={() => setDialogImporOpen(false)}
+        headline="Impor dari Foto"
+        subtitle="AI membaca foto jadwalmu lalu mengisinya otomatis."
+        icon="wand_stars"
+      >
+        <ImporJadwalAi
+          key={kunciImpor}
+          siapkanSemester={siapkanSemesterImpor}
+          onSelesai={(r) => {
+            setDialogImporOpen(false);
+            showSnackbar({
+              message: `${r.matkulBaru} mata kuliah baru, ${r.sesiBaru} sesi ditambahkan`,
+              actionLabel: 'Lihat',
+              duration: 6000,
+              onAction: () => navigate('/jadwal'),
+            });
+          }}
+        />
+      </Dialog>
+
+      {/* Dialog: durasi 1 SKS */}
+      <Dialog
+        open={dialogSksOpen}
+        onClose={() => setDialogSksOpen(false)}
+        headline="Durasi 1 SKS"
+        subtitle="Sesuaikan dengan aturan kampusmu."
+        icon="timer"
+        primaryAction={{ label: 'Simpan', icon: 'check', onClick: handleSimpanSks }}
+      >
+        <div>
+          <LabelForm id="label-preset-sks">Pilihan umum</LabelForm>
+          <div role="radiogroup" aria-labelledby="label-preset-sks" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {PRESET_MENIT_SKS.map((m) => (
+              <TombolPilihan key={m} peran="radio" terpilih={menitSks === m} onClick={() => setMenitSks(m)}>
+                {m} menit
+              </TombolPilihan>
+            ))}
+          </div>
+        </div>
+        <StepperAngka
+          label="Menit per SKS"
+          value={menitSks}
+          min={MENIT_PER_SKS_MIN}
+          max={MENIT_PER_SKS_MAX}
+          langkah={5}
+          satuan="menit"
+          onChange={setMenitSks}
+        />
+        <div
+          className="typescale-body-medium"
+          style={{
+            padding: '12px 14px',
+            borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
+            backgroundColor: 'var(--md-sys-color-surface-container-highest)',
+            display: 'grid',
+            gridTemplateColumns: 'auto 1fr',
+            gap: '4px 12px',
+          }}
+        >
+          {[1, 2, 3, 4].map((sks) => (
+            <span key={sks} style={{ display: 'contents' }}>
+              <strong>{sks} SKS</strong>
+              <span className="tabular">{formatDurasi(sks * menitSks)}</span>
+            </span>
+          ))}
+        </div>
+      </Dialog>
+
+      {/* Dialog: tambah semester */}
       <Dialog
         open={dialogSemesterOpen}
         onClose={() => setDialogSemesterOpen(false)}
         headline="Tambah Semester"
         subtitle="Semester baru langsung dijadikan aktif."
         icon="school"
-        primaryAction={{
-          label: 'Simpan',
-          icon: 'check',
-          onClick: handleSimpanSemester,
-          disabled: !namaSemester.trim(),
-        }}
+        primaryAction={{ label: 'Simpan', icon: 'check', onClick: handleSimpanSemester, disabled: !namaSemester.trim() }}
       >
         <TextField
           label="Nama Semester"
@@ -504,7 +573,6 @@ export function Pengaturan() {
           required
           autoFocus
         />
-
         <div
           style={{
             display: 'grid',
@@ -517,16 +585,31 @@ export function Pengaturan() {
         </div>
       </Dialog>
 
-      {/* Dialog Konfirmasi Restore */}
+      {/* Dialog: hapus semester */}
+      <Dialog
+        open={semesterDihapus !== null}
+        onClose={() => setSemesterDihapus(null)}
+        headline="Hapus Semester?"
+        icon="warning"
+        primaryAction={{ label: 'Hapus', icon: 'delete', onClick: handleHapusSemester, nada: 'bahaya' }}
+      >
+        <p className="typescale-body-medium" style={{ margin: 0 }}>
+          Semester <strong>{semesterDihapus?.nama}</strong> beserta semua mata kuliah, jadwal, dan tugas di dalamnya akan
+          dihapus permanen.
+        </p>
+      </Dialog>
+
+      {/* Dialog: konfirmasi pulihkan */}
       <Dialog
         open={dialogRestoreOpen}
         onClose={() => setDialogRestoreOpen(false)}
-        headline="Pulihkan Cadangan Data?"
+        headline="Pulihkan Cadangan?"
         icon="warning"
         primaryAction={{ label: 'Pulihkan', icon: 'restart_alt', onClick: handleKonfirmasiRestore, nada: 'bahaya' }}
       >
         <p className="typescale-body-medium" style={{ margin: 0 }}>
-          Memulihkan cadangan akan menggantikan seluruh data jadwal, mata kuliah, dan tugas yang ada saat ini dengan data dari file cadangan ({payloadRestore?.data.mataKuliah.length} mata kuliah, {payloadRestore?.data.tugas.length} tugas).
+          Semua data saat ini akan diganti dengan isi file cadangan ({payloadRestore?.data.mataKuliah.length} mata kuliah,{' '}
+          {payloadRestore?.data.tugas.length} tugas).
         </p>
       </Dialog>
     </Screen>

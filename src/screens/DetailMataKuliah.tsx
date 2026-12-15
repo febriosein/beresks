@@ -31,6 +31,7 @@ import {
   ubahStatusTugas,
   type SesiKelas,
   type Tugas,
+  usePengaturan,
 } from '../data/repo/index.js';
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
 import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
@@ -39,7 +40,6 @@ import { FormMataKuliah } from '../features/matkul/FormMataKuliah.js';
 import { nilaiMatkulBaru, type NilaiMatkul } from '../features/matkul/nilaiMatkul.js';
 import { FormSesi } from '../features/jadwal/FormSesi.js';
 import {
-  MENIT_PER_SKS,
   geserJam,
   errorJamSesi,
   type NilaiSesi,
@@ -64,6 +64,7 @@ export function DetailMataKuliah() {
   const daftarTugas = useDaftarTugas(matkulId) || [];
   const semuaSesi = useSemuaSesi() || [];
   const semuaMatkul = useDaftarMatkul() || [];
+  const { menitPerSks } = usePengaturan();
 
   const openQuickAdd = useQuickAddStore((s) => s.openQuickAdd);
   const bukaDetailTugas = useTugasDetailStore((s) => s.bukaDetail);
@@ -139,7 +140,7 @@ export function DetailMataKuliah() {
         hari: 1,
         jamMulai: '08:00',
         // Durasi bawaan mengikuti SKS (1 SKS = 50 menit)
-        jamSelesai: geserJam('08:00', (matkul.sks || 2) * MENIT_PER_SKS),
+        jamSelesai: geserJam('08:00', (matkul.sks || 2) * menitPerSks),
         ruang: matkul.ruangDefault || '',
         tipe: 'teori',
       });
@@ -879,6 +880,7 @@ export function DetailMataKuliah() {
           abaikanSesiId={editSesiId}
           namaMatkul={(id) => semuaMatkul.find((m) => m.id === id)?.nama ?? 'mata kuliah lain'}
           tampilkanError={cobaSimpanSesi}
+          menitPerSks={menitPerSks}
         />
       </Dialog>
 

@@ -22,4 +22,17 @@ describe('pengaturanRepo theme support', () => {
     config = await ambilPengaturan();
     expect(config.tema).toBe('terang');
   });
+
+  it('memberi durasi 1 SKS bawaan 50 menit, juga untuk data lama tanpa field ini', async () => {
+    expect((await ambilPengaturan()).menitPerSks).toBe(50);
+
+    // Data dari versi lama (sebelum ada menitPerSks)
+    await db.pengaturan.put({ id: 1, tema: 'gelap', waktuPengingatDefault: '08:00', hariAwalMinggu: 1 } as never);
+    const lama = await ambilPengaturan();
+    expect(lama.menitPerSks).toBe(50);
+    expect(lama.tema).toBe('gelap');
+
+    await simpanPengaturan({ menitPerSks: 45 });
+    expect((await ambilPengaturan()).menitPerSks).toBe(45);
+  });
 });

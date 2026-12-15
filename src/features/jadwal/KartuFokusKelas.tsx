@@ -2,10 +2,9 @@ import type { ReactNode } from 'react';
 import { Button, Icon } from '../../ui/index.js';
 import type { MataKuliah, SesiKelas, Tugas } from '../../data/db.js';
 import { pisahDosen } from '../../lib/dosen.js';
-import { DosenSatuBaris } from '../matkul/DaftarDosen.js';
 import { formatTenggat, getNamaHari } from '../../lib/tanggal.js';
 import { parseWaktuKeMenit } from './sesiHelpers.js';
-import { formatDurasiSingkat, formatSisa } from './formSesiHelpers.js';
+import { formatDurasi, formatSisa } from './formSesiHelpers.js';
 
 export type ModeFokus = 'berikutnya' | 'berlangsung' | 'baru_selesai';
 
@@ -26,12 +25,12 @@ interface KartuFokusKelasProps {
   onCatatTugas: () => void;
 }
 
-/** Satu baris info berikon, satu baris saja (teks panjang dipotong). */
+/** Satu baris info berikon; teks panjang turun ke baris berikutnya. */
 function Baris({ icon, children }: { icon: string; children: ReactNode }) {
   return (
-    <span className="typescale-body-medium" style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-      <Icon name={icon} size="16px" color="var(--md-sys-color-on-surface-variant)" style={{ flexShrink: 0 }} />
-      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</span>
+    <span className="typescale-body-medium" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
+      <Icon name={icon} size="18px" color="var(--md-sys-color-on-surface-variant)" style={{ flexShrink: 0, marginTop: '1px' }} />
+      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{children}</span>
     </span>
   );
 }
@@ -58,7 +57,7 @@ export function KartuFokusKelas({
   const durasi = Math.max(0, selesai - mulai);
   const praktikum = sesi.tipe === 'praktikum';
   const ruang = sesi.ruang || matkul.ruangDefault;
-  const adaDosen = pisahDosen(matkul.dosen).length > 0;
+  const daftarDosen = pisahDosen(matkul.dosen);
   const aktif = mode === 'berlangsung';
   const progres = aktif ? Math.min(100, Math.max(0, ((menitSekarang - mulai) / Math.max(1, durasi)) * 100)) : 0;
   const tugasTerdekat = tugasMatkul[0];
@@ -148,64 +147,60 @@ export function KartuFokusKelas({
 
         {/* Progres (kelas berjalan) */}
         {aktif && (
-          <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span className="typescale-label-small tabular" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-              {sesi.jamMulai}
-            </span>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span
               role="progressbar"
               aria-label="Progres kelas"
               aria-valuenow={Math.round(progres)}
               aria-valuemin={0}
               aria-valuemax={100}
-              style={{ flex: 1, height: '6px', borderRadius: '9999px', backgroundColor: 'var(--md-sys-color-surface-container-highest)', overflow: 'hidden' }}
+              style={{ height: '8px', borderRadius: '9999px', backgroundColor: 'var(--md-sys-color-surface-container-highest)', overflow: 'hidden' }}
             >
               <span
                 style={{ display: 'block', width: `${progres}%`, height: '100%', borderRadius: 'inherit', backgroundColor: 'var(--md-sys-color-primary)', transition: 'width 300ms ease' }}
               />
             </span>
-            <span className="typescale-label-small tabular" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-              {sesi.jamSelesai}
+            <span className="typescale-label-small tabular" style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--md-sys-color-on-surface-variant)' }}>
+              <span>{sesi.jamMulai}</span>
+              <span style={{ fontWeight: 700, color: 'var(--md-sys-color-primary)' }}>{Math.round(progres)}% berjalan</span>
+              <span>{sesi.jamSelesai}</span>
             </span>
           </span>
         )}
 
-        {/* Info ringkas */}
-        <span style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
-          {!aktif && (
-            <Baris icon="schedule">
-              <span className="tabular">
-                {hari}, {sesi.jamMulai}–{sesi.jamSelesai}
-              </span>
-              <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}> · {formatDurasiSingkat(durasi)}</span>
-            </Baris>
-          )}
-          {(ruang || adaDosen) && (
-            <span className="typescale-body-medium" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-              {ruang && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0, maxWidth: '50%' }}>
-                  <Icon name="meeting_room" size="16px" color="var(--md-sys-color-on-surface-variant)" style={{ flexShrink: 0 }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ruang}</span>
-                </span>
-              )}
-              {adaDosen && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                  <Icon name="person" size="16px" color="var(--md-sys-color-on-surface-variant)" style={{ flexShrink: 0 }} />
-                  <DosenSatuBaris dosen={matkul.dosen} />
-                </span>
-              )}
+        {/* Info lengkap */}
+        <span style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+          <Baris icon="schedule">
+            <span className="tabular">
+              {hari}, {sesi.jamMulai}–{sesi.jamSelesai}
             </span>
-          )}
-          {tugasTerdekat && (
-            <Baris icon="assignment">
-              {tugasMatkul.length} tugas
-              <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                {' · '}
-                {tugasTerdekat.judul}
-                {tugasTerdekat.tenggat ? ` (${formatTenggat(tugasTerdekat.tenggat)})` : ''}
-              </span>
+            <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}> · {formatDurasi(durasi)}</span>
+          </Baris>
+          <Baris icon="meeting_room">
+            {ruang || <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Ruang belum diisi</span>}
+          </Baris>
+          {daftarDosen.length > 0 && (
+            <Baris icon="person">
+              {daftarDosen.map((nama) => (
+                <span key={nama} style={{ display: 'block' }}>
+                  {nama}
+                </span>
+              ))}
             </Baris>
           )}
+          <Baris icon="assignment">
+            {tugasTerdekat ? (
+              <>
+                {tugasMatkul.length} tugas aktif
+                <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  {' · '}terdekat: {tugasTerdekat.judul}
+                  {tugasTerdekat.tenggat ? ` (${formatTenggat(tugasTerdekat.tenggat)})` : ''}
+                </span>
+              </>
+            ) : (
+              <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Tidak ada tugas aktif</span>
+            )}
+          </Baris>
           {setelahIni && (
             <Baris icon="event_upcoming">
               <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Setelah ini: </span>
@@ -213,6 +208,9 @@ export function KartuFokusKelas({
               <span className="tabular" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
                 {' · '}
                 {setelahIni.sesi.jamMulai}
+                {setelahIni.sesi.ruang || setelahIni.matkul?.ruangDefault
+                  ? ` · ${setelahIni.sesi.ruang || setelahIni.matkul?.ruangDefault}`
+                  : ''}
               </span>
             </Baris>
           )}

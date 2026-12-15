@@ -4,7 +4,7 @@ import type { MataKuliah, SesiKelas, Tugas } from '../../data/db.js';
 import { pisahDosen } from '../../lib/dosen.js';
 import { formatTenggat, getNamaHari } from '../../lib/tanggal.js';
 import { parseWaktuKeMenit } from './sesiHelpers.js';
-import { formatDurasi, formatSisa } from './formSesiHelpers.js';
+import { formatSisa } from './formSesiHelpers.js';
 
 export type ModeFokus = 'berikutnya' | 'berlangsung' | 'baru_selesai';
 
@@ -153,7 +153,6 @@ export function KartuFokusKelas({
             {mode === 'berikutnya' && !hariSama ? `${getNamaHari(sesi.hari)}, ` : ''}
             {sesi.jamMulai}–{sesi.jamSelesai}
           </span>
-          <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}> · {formatDurasi(durasi)}</span>
         </Baris>
         <Baris icon="meeting_room">
           {ruang || <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Ruang belum diisi</span>}

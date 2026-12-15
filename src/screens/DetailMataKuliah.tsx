@@ -30,14 +30,13 @@ import {
   tambahSesi,
   ubahSesi,
   hapusSesi,
-  tambahTugas,
   ubahStatusTugas,
-  hapusTugas,
   type SesiKelas,
   type Tugas,
 } from '../data/repo/index.js';
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
 import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
+import { hapusTugasDenganUrungkan } from '../features/tugas/aksiTugas.js';
 import { DAFTAR_WARNA_MATKUL } from '../lib/warna.js';
 import { formatTenggat, apakahTerlambat, getNamaHari } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
@@ -350,18 +349,9 @@ export function DetailMataKuliah() {
           <IconButton
             icon="delete"
             ariaLabel="Hapus Tugas"
-            onClick={async () => {
+            onClick={() => {
               haptic('warning');
-              const saved = { ...tugas };
-              await hapusTugas(tugas.id!);
-              showSnackbar({
-                message: 'Tugas dihapus',
-                actionLabel: 'Urungkan',
-                onAction: async () => {
-                  delete saved.id;
-                  await tambahTugas(saved);
-                },
-              });
+              hapusTugasDenganUrungkan(tugas);
             }}
           />
         </div>

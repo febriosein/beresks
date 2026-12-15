@@ -48,6 +48,15 @@ export async function hapusTugas(id: number): Promise<void> {
   await db.tugas.delete(id);
 }
 
+/**
+ * Mengembalikan tugas yang dihapus persis seperti semula (id, waktu dibuat, status, label),
+ * dipakai untuk aksi "Urungkan" setelah menghapus.
+ */
+export async function pulihkanTugas(tugas: Tugas): Promise<void> {
+  await pastikanDatabaseTerbuka();
+  await db.tugas.put(tugas);
+}
+
 export function useDaftarTugas(matkulId?: number): Tugas[] | undefined {
   return useLiveQuery(() => {
     if (matkulId !== undefined) {

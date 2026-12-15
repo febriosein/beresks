@@ -11,9 +11,13 @@ import {
   showSnackbar,
 } from '../../ui/index.js';
 import type { MataKuliah, Tugas } from '../../data/db.js';
+import { useTugas, useMatkul } from '../../data/repo/index.js';
 import { apakahMendesak, apakahTerlambat } from '../../lib/tanggal.js';
 import { haptic } from '../../lib/haptic.js';
+import { useQuickAddStore } from '../quick-add/useQuickAddStore.js';
 import { pisahkanTautan } from './teksTautan.js';
+import { useTugasDetailStore } from './useTugasDetailStore.js';
+import { toggleSelesaiTugas, hapusTugasDenganUrungkan } from './aksiTugas.js';
 
 interface TugasDetailSheetProps {
   open: boolean;
@@ -318,5 +322,42 @@ export function TugasDetailSheet({
         </div>
       </div>
     </BottomSheet>
+  );
+}
+
+/**
+ * Pratinjau tugas global: dipasang sekali di App dan dibuka lewat useTugasDetailStore
+ * dari layar mana pun (Tugas, Hari Ini, Detail Mata Kuliah).
+ */
+export function TugasDetailSheetGlobal() {
+  const { tugasId, terbuka, tutupDetail } = useTugasDetailStore();
+  const openEditTugas = useQuickAddStore((s) => s.openEditTugas);
+  const tugas = useTugas(tugasId ?? undefined);
+  const matkul = useMatkul(tugas?.matkulId);
+
+  return (
+    <TugasDetailSheet
+      open={terbuka && !!tugas}
+      onOpenChange={(open) => {
+        if (!open) tutupDetail();
+      }}
+      tugas={tugas}
+      matkul={matkul}
+      onToggleSelesai={(t) => {
+        haptic('success');
+        tutupDetail();
+        toggleSelesaiTugas(t);
+      }}
+      onUbah={(t) => {
+        tutupDetail();
+        // Tunggu lembar detail selesai menutup sebelum membuka form ubah
+        window.setTimeout(() => openEditTugas(t), 300);
+      }}
+      onHapus={(t) => {
+        haptic('warning');
+        tutupDetail();
+        hapusTugasDenganUrungkan(t);
+      }}
+    />
   );
 }

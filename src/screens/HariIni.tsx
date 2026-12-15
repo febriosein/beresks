@@ -28,6 +28,7 @@ import {
   cariSesiBerikutnya,
 } from '../features/jadwal/sesiHelpers.js';
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
+import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
 import {
   formatTanggalLengkap,
   formatHitungMundur,
@@ -47,7 +48,8 @@ export function HariIni() {
   const tugasMendesakRaw = useTugasMendesak(5);
   const tugasMendesak = useMemo(() => tugasMendesakRaw || [], [tugasMendesakRaw]);
 
-  const { openQuickAdd, openEditTugas } = useQuickAddStore();
+  const openQuickAdd = useQuickAddStore((s) => s.openQuickAdd);
+  const bukaDetailTugas = useTugasDetailStore((s) => s.bukaDetail);
 
   // Tick timer per 30 detik untuk memperbarui status & hitung mundur secara real time
   // Didukung listener visibilitychange & focus agar langsung sinkron saat PWA dibuka kembali di iOS/mobile
@@ -575,7 +577,11 @@ export function HariIni() {
                 <Card
                   key={tugas.id}
                   variant="outlined"
-                  onClick={() => openEditTugas(tugas)}
+                  onClick={() => {
+                    haptic('light');
+                    bukaDetailTugas(tugas.id!);
+                  }}
+                  aria-label={`Lihat detail tugas: ${tugas.judul}`}
                   className="m3-card--interactive"
                   style={{
                     padding: '10px 14px',

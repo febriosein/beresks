@@ -9,7 +9,14 @@ import {
   hapusSemester,
 } from './repo/semester.js';
 import { tambahMatkul, ambilSemuaMatkul } from './repo/matkul.js';
-import { tambahTugas, ambilSemuaTugas, ubahStatusTugas } from './repo/tugas.js';
+import {
+  tambahTugas,
+  ambilSemuaTugas,
+  ubahStatusTugas,
+  ambilTugasById,
+  hapusTugas,
+  pulihkanTugas,
+} from './repo/tugas.js';
 
 describe('Dexie Repositories', () => {
   beforeEach(async () => {
@@ -142,5 +149,24 @@ describe('Dexie Repositories', () => {
     expect(daftar[0].dosen).toBe('Dr. John Doe');
     expect(daftar[0].ruangDefault).toBe('Gedung C R.101');
     expect(daftar[0].warna).toBe('var(--kk-matkul-3)');
+  });
+
+  it('memulihkan tugas yang dihapus persis seperti semula', async () => {
+    const id = await tambahTugas({
+      matkulId: 1,
+      judul: 'Laporan praktikum',
+      catatan: 'Bab 1–3',
+      tenggat: Date.now() + 86400000,
+      status: 'selesai',
+      prioritas: true,
+      label: ['lab'],
+    });
+    const asli = await ambilTugasById(id);
+
+    await hapusTugas(id);
+    expect(await ambilTugasById(id)).toBeUndefined();
+
+    await pulihkanTugas(asli!);
+    expect(await ambilTugasById(id)).toEqual(asli);
   });
 });

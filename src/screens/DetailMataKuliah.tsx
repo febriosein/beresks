@@ -37,6 +37,7 @@ import {
   type Tugas,
 } from '../data/repo/index.js';
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
+import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
 import { DAFTAR_WARNA_MATKUL } from '../lib/warna.js';
 import { formatTenggat, apakahTerlambat, getNamaHari } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
@@ -57,7 +58,8 @@ export function DetailMataKuliah() {
   const daftarSesi = useDaftarSesi(matkulId) || [];
   const daftarTugas = useDaftarTugas(matkulId) || [];
 
-  const { openQuickAdd, openEditTugas } = useQuickAddStore();
+  const openQuickAdd = useQuickAddStore((s) => s.openQuickAdd);
+  const bukaDetailTugas = useTugasDetailStore((s) => s.bukaDetail);
 
   useRegisterFab({
     label: 'Tugas',
@@ -228,9 +230,9 @@ export function DetailMataKuliah() {
         interactive
         onClick={() => {
           haptic('light');
-          openEditTugas(tugas);
+          bukaDetailTugas(tugas.id!);
         }}
-        aria-label={`Buka edit tugas: ${tugas.judul}`}
+        aria-label={`Lihat detail tugas: ${tugas.judul}`}
         style={{
           padding: '12px 14px',
           display: 'flex',

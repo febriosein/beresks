@@ -10,6 +10,7 @@ import {
   useFabStore,
 } from './ui/index.js';
 import { QuickAddSheet } from './features/quick-add/QuickAddSheet.js';
+import { TugasDetailSheetGlobal } from './features/tugas/TugasDetailSheet.js';
 import { useQuickAddStore } from './features/quick-add/useQuickAddStore.js';
 import {
   useDaftarSemester,
@@ -279,6 +280,9 @@ export function App() {
 
       {/* Quick Add Bottom Sheet (Global Modal) */}
       <QuickAddSheet />
+
+      {/* Pratinjau Lengkap Tugas (Global Modal) */}
+      <TugasDetailSheetGlobal />
 
       {/* Snackbar Notifikasi Global */}
       <Snackbar />

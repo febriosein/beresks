@@ -13,21 +13,18 @@ import {
   ChipSet,
   FilterChip,
   Icon,
-  showSnackbar,
   type StatusPillType,
 } from '../ui/index.js';
 import {
   useDaftarTugas,
   useDaftarMatkul,
   useSemesterAktif,
-  ubahStatusTugas,
-  hapusTugas,
-  tambahTugas,
   type Tugas as TugasType,
   type MataKuliah as MataKuliahType,
 } from '../data/repo/index.js';
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
-import { TugasDetailSheet } from '../features/tugas/TugasDetailSheet.js';
+import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
+import { toggleSelesaiTugas, hapusTugasDenganUrungkan } from '../features/tugas/aksiTugas.js';
 import { formatTenggat, apakahTerlambat, apakahMendesak } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
 
@@ -324,15 +321,12 @@ export function Tugas() {
   const daftarMatkulRaw = useDaftarMatkul(semesterAktif?.id);
   const daftarMatkul = useMemo(() => daftarMatkulRaw || [], [daftarMatkulRaw]);
   const daftarTugas = useDaftarTugas();
-  const { openEditTugas, openQuickAdd } = useQuickAddStore();
+  const openQuickAdd = useQuickAddStore((s) => s.openQuickAdd);
+  const bukaDetailTugas = useTugasDetailStore((s) => s.bukaDetail);
   const reduceMotion = !!useReducedMotion();
 
   const [tabStatus, setTabStatus] = useState<'aktif' | 'selesai'>('aktif');
   const [filterMatkulId, setFilterMatkulId] = useState<number | null>(null);
-
-  // Pratinjau detail tugas
-  const [idDipilih, setIdDipilih] = useState<number | null>(null);
-  const [detailTerbuka, setDetailTerbuka] = useState(false);
 
   // Coachmark petunjuk gestur
   const [showSwipeHint, setShowSwipeHint] = useState(() => {
@@ -352,46 +346,9 @@ export function Tugas() {
     [daftarMatkul]
   );
 
-  // Handler Status
-  const handleToggleSelesai = async (tugas: TugasType) => {
-    const statusBaru = tugas.status === 'selesai' ? 'belum' : 'selesai';
-    await ubahStatusTugas(tugas.id!, statusBaru);
-
-    showSnackbar({
-      message: statusBaru === 'selesai' ? 'Tugas diselesaikan 🎉' : 'Tugas dikembalikan ke aktif',
-      actionLabel: 'Urungkan',
-      duration: 5000,
-      onAction: async () => {
-        await ubahStatusTugas(tugas.id!, tugas.status);
-      },
-    });
-  };
-
-  // Handler Hapus
-  const handleHapus = async (tugas: TugasType) => {
-    await hapusTugas(tugas.id!);
-
-    showSnackbar({
-      message: 'Tugas dihapus',
-      actionLabel: 'Urungkan',
-      duration: 6000,
-      onAction: async () => {
-        await tambahTugas({
-          matkulId: tugas.matkulId,
-          judul: tugas.judul,
-          catatan: tugas.catatan,
-          prioritas: tugas.prioritas,
-          tenggat: tugas.tenggat,
-          status: tugas.status,
-        });
-      },
-    });
-  };
-
   const bukaDetail = (tugas: TugasType) => {
     haptic('light');
-    setIdDipilih(tugas.id!);
-    setDetailTerbuka(true);
+    bukaDetailTugas(tugas.id!);
   };
 
   const pilihFilter = (matkulId: number | null, e: MouseEvent<HTMLElement>) => {
@@ -451,16 +408,14 @@ export function Tugas() {
             tugas={t}
             matkul={matkulById.get(t.matkulId)}
             onBuka={bukaDetail}
-            onToggleSelesai={handleToggleSelesai}
-            onHapus={handleHapus}
+            onToggleSelesai={toggleSelesaiTugas}
+            onHapus={hapusTugasDenganUrungkan}
             reduceMotion={reduceMotion}
           />
         ))}
       </AnimatePresence>
     </div>
   );
-
-  const tugasDipilih = idDipilih !== null ? semuaTugas.find((t) => t.id === idDipilih) : undefined;
 
   return (
     <Screen size="normal">
@@ -603,28 +558,6 @@ export function Tugas() {
       ) : (
         renderDaftar(tugasSelesai)
       )}
-
-      <TugasDetailSheet
-        open={detailTerbuka && !!tugasDipilih}
-        onOpenChange={setDetailTerbuka}
-        tugas={tugasDipilih}
-        matkul={tugasDipilih ? matkulById.get(tugasDipilih.matkulId) : undefined}
-        onToggleSelesai={(t) => {
-          haptic('success');
-          setDetailTerbuka(false);
-          handleToggleSelesai(t);
-        }}
-        onUbah={(t) => {
-          setDetailTerbuka(false);
-          // Tunggu lembar detail selesai menutup sebelum membuka form ubah
-          window.setTimeout(() => openEditTugas(t), 300);
-        }}
-        onHapus={(t) => {
-          haptic('warning');
-          setDetailTerbuka(false);
-          handleHapus(t);
-        }}
-      />
     </Screen>
   );
 }

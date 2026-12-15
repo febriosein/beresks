@@ -260,6 +260,21 @@ md-dialog {
   --md-dialog-container-color: var(--md-sys-color-surface-container-high);
   min-width: min(540px, calc(100vw - 48px));
   max-width: 580px;
+  /* Reset global (* { margin: 0 }) menimpa margin:auto bawaan md-dialog sehingga dialog menempel di kiri atas */
+  margin: auto;
+}
+
+/* Reset global juga menimpa padding ::slotted bawaan md-dialog; kembalikan jaraknya */
+md-dialog > [slot='headline'] {
+  padding: 24px 24px 8px;
+}
+
+md-dialog > [slot='content'] {
+  padding: 16px 24px 8px;
+}
+
+md-dialog > [slot='actions'] {
+  padding: 16px 24px 24px;
 }
 
 md-dialog::part(scrim) {
@@ -427,5 +442,220 @@ button.m3-card:focus-visible {
 }
 
 .bs-chip-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Isian outlined seragam (jam, tanggal, pilihan, stepper)                  */
+/*  Meniru md-outlined-text-field: label mengambang di garis atas (notch).  */
+/* ------------------------------------------------------------------------ */
+.bs-field {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.bs-field__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 12px 0 16px;
+  box-sizing: border-box;
+  border-radius: var(--md-sys-shape-corner-extra-small, 4px);
+  color: var(--md-sys-color-on-surface);
+}
+
+.bs-field__outline {
+  position: absolute;
+  inset: -5px 0 0 0;
+  margin: 0;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: inherit;
+  pointer-events: none;
+  min-width: 0;
+  transition: border-color var(--bs-dur-short, 150ms) ease;
+}
+
+.bs-field__outline legend {
+  float: unset;
+  width: auto;
+  max-width: 100%;
+  height: 11px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 11px;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.bs-field__outline legend span {
+  display: inline-block;
+  padding: 0 4px;
+  font-family: var(--md-ref-typeface-plain);
+}
+
+.bs-field__label {
+  position: absolute;
+  top: 0;
+  left: 16px;
+  max-width: calc(100% - 32px);
+  transform: translateY(-50%);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transition: color var(--bs-dur-short, 150ms) ease;
+}
+
+.bs-field__box:hover .bs-field__outline {
+  border-color: var(--md-sys-color-on-surface);
+}
+
+.bs-field__box:focus-within .bs-field__outline,
+.bs-field[data-aktif='true'] .bs-field__outline {
+  border-width: 2px;
+  border-color: var(--md-sys-color-primary);
+}
+
+.bs-field__box:focus-within .bs-field__label,
+.bs-field[data-aktif='true'] .bs-field__label {
+  color: var(--md-sys-color-primary);
+}
+
+.bs-field[data-error='true'] .bs-field__outline {
+  border-color: var(--md-sys-color-error);
+}
+
+.bs-field[data-error='true'] .bs-field__label,
+.bs-field[data-error='true'] .bs-field__support {
+  color: var(--md-sys-color-error);
+}
+
+.bs-field[data-disabled='true'] {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.bs-field__support {
+  padding: 4px 16px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* Input native di dalam isian outlined */
+.bs-field__input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--md-ref-typeface-plain);
+  font-size: var(--md-sys-typescale-body-large-size, 16px);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* iOS Safari memusatkan nilai jam/tanggal secara bawaan */
+.bs-field__input::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+.bs-field__input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+:root[data-theme='dark'] .bs-field__input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .bs-field__input::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+}
+
+/* Label bagian di dalam form (mis. "Tenggat", "Warna", "Hari") */
+.bs-form-label {
+  display: block;
+  margin: 0 0 8px;
+  font-family: var(--md-ref-typeface-plain);
+  font-size: var(--md-sys-typescale-label-large-size, 14px);
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* Tombol pilihan berbentuk pil (hari, durasi, tenggat, opsi) */
+.bs-pilihan {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-small, 8px);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: var(--md-sys-typescale-label-large-size, 14px);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--bs-dur-short, 150ms) ease,
+              border-color var(--bs-dur-short, 150ms) ease,
+              color var(--bs-dur-short, 150ms) ease,
+              transform var(--bs-dur-short, 150ms) ease;
+}
+
+.bs-pilihan:hover {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+.bs-pilihan:active {
+  transform: scale(0.96);
+}
+
+.bs-pilihan:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.bs-pilihan[aria-pressed='true'],
+.bs-pilihan[aria-checked='true'] {
+  border-color: transparent;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+/* Baris pilihan yang bisa digeser horizontal (tanpa scrollbar) */
+.bs-baris-geser {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -20px;
+  padding: 2px 20px;
+}
+
+.bs-baris-geser::-webkit-scrollbar {
   display: none;
 }

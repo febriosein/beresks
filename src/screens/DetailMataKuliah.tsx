@@ -5,11 +5,8 @@ import {
   Card,
   Button,
   IconButton,
-  TextField,
   Dialog,
   Icon,
-  Select,
-  SegmentedButton,
   showSnackbar,
   useRegisterFab,
 } from '../ui/index.js';
@@ -19,12 +16,13 @@ import {
   StatusPill,
   MetaRow,
   MetaItem,
-  TimeField,
 } from '../ui/layout/index.js';
 import {
   useMatkul,
   useDaftarSesi,
   useDaftarTugas,
+  useSemuaSesi,
+  useDaftarMatkul,
   ubahMatkul,
   hapusMatkul,
   tambahSesi,
@@ -37,7 +35,15 @@ import {
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
 import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
 import { hapusTugasDenganUrungkan } from '../features/tugas/aksiTugas.js';
-import { DAFTAR_WARNA_MATKUL } from '../lib/warna.js';
+import { FormMataKuliah } from '../features/matkul/FormMataKuliah.js';
+import { nilaiMatkulBaru, type NilaiMatkul } from '../features/matkul/nilaiMatkul.js';
+import { FormSesi } from '../features/jadwal/FormSesi.js';
+import {
+  MENIT_PER_SKS,
+  geserJam,
+  errorJamSesi,
+  type NilaiSesi,
+} from '../features/jadwal/formSesiHelpers.js';
 import { formatTenggat, apakahTerlambat, getNamaHari } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
 
@@ -56,6 +62,8 @@ export function DetailMataKuliah() {
   const matkul = useMatkul(matkulId);
   const daftarSesi = useDaftarSesi(matkulId) || [];
   const daftarTugas = useDaftarTugas(matkulId) || [];
+  const semuaSesi = useSemuaSesi() || [];
+  const semuaMatkul = useDaftarMatkul() || [];
 
   const openQuickAdd = useQuickAddStore((s) => s.openQuickAdd);
   const bukaDetailTugas = useTugasDetailStore((s) => s.bukaDetail);
@@ -75,21 +83,20 @@ export function DetailMataKuliah() {
   // State Dialog Sesi
   const [dialogSesiOpen, setDialogSesiOpen] = useState(false);
   const [editSesiId, setEditSesiId] = useState<number | null>(null);
-  const [hariSesi, setHariSesi] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
-  const [jamMulai, setJamMulai] = useState('08:00');
-  const [jamSelesai, setJamSelesai] = useState('09:40');
-  const [ruangSesi, setRuangSesi] = useState('');
-  const [tipeSesi, setTipeSesi] = useState<'teori' | 'praktikum'>('teori');
+  const [nilaiSesi, setNilaiSesi] = useState<NilaiSesi>({
+    matkulId: String(matkulId),
+    hari: 1,
+    jamMulai: '08:00',
+    jamSelesai: '09:40',
+    ruang: '',
+    tipe: 'teori',
+  });
+  const [cobaSimpanSesi, setCobaSimpanSesi] = useState(false);
 
   // State Dialog Edit Matkul
   const [dialogEditMatkulOpen, setDialogEditMatkulOpen] = useState(false);
-  const [editNama, setEditNama] = useState('');
-  const [editKode, setEditKode] = useState('');
-  const [editSks, setEditSks] = useState('3');
-  const [editDosen, setEditDosen] = useState('');
-  const [editRuangDefault, setEditRuangDefault] = useState('');
-  const [editCatatan, setEditCatatan] = useState('');
-  const [editWarna, setEditWarna] = useState('');
+  const [nilaiMatkul, setNilaiMatkul] = useState<NilaiMatkul>(() => nilaiMatkulBaru(''));
+  const [cobaSimpanMatkul, setCobaSimpanMatkul] = useState(false);
 
   // State Dialog Hapus Matkul
   const [dialogHapusOpen, setDialogHapusOpen] = useState(false);
@@ -114,44 +121,51 @@ export function DetailMataKuliah() {
   // Buka Dialog Tambah/Edit Sesi
   const bukaDialogSesi = (sesi?: SesiKelas) => {
     haptic('light');
+    setCobaSimpanSesi(false);
     if (sesi) {
       setEditSesiId(sesi.id ?? null);
-      setHariSesi(sesi.hari);
-      setJamMulai(sesi.jamMulai);
-      setJamSelesai(sesi.jamSelesai);
-      setRuangSesi(sesi.ruang || '');
-      setTipeSesi(sesi.tipe);
+      setNilaiSesi({
+        matkulId: String(matkulId),
+        hari: sesi.hari,
+        jamMulai: sesi.jamMulai,
+        jamSelesai: sesi.jamSelesai,
+        ruang: sesi.ruang || '',
+        tipe: sesi.tipe,
+      });
     } else {
       setEditSesiId(null);
-      setHariSesi(1);
-      setJamMulai('08:00');
-      setJamSelesai('09:40');
-      setRuangSesi(matkul.ruangDefault || '');
-      setTipeSesi('teori');
+      setNilaiSesi({
+        matkulId: String(matkulId),
+        hari: 1,
+        jamMulai: '08:00',
+        // Durasi bawaan mengikuti SKS (1 SKS = 50 menit)
+        jamSelesai: geserJam('08:00', (matkul.sks || 2) * MENIT_PER_SKS),
+        ruang: matkul.ruangDefault || '',
+        tipe: 'teori',
+      });
     }
     setDialogSesiOpen(true);
   };
 
   const simpanSesi = async () => {
+    if (errorJamSesi(nilaiSesi)) {
+      haptic('error');
+      setCobaSimpanSesi(true);
+      return;
+    }
+    const data = {
+      hari: nilaiSesi.hari,
+      jamMulai: nilaiSesi.jamMulai,
+      jamSelesai: nilaiSesi.jamSelesai,
+      ruang: nilaiSesi.ruang.trim() || undefined,
+      tipe: nilaiSesi.tipe,
+    };
     try {
       if (editSesiId) {
-        await ubahSesi(editSesiId, {
-          hari: hariSesi,
-          jamMulai,
-          jamSelesai,
-          ruang: ruangSesi.trim() || undefined,
-          tipe: tipeSesi,
-        });
+        await ubahSesi(editSesiId, data);
         showSnackbar({ message: 'Sesi perkuliahan diperbarui' });
       } else {
-        await tambahSesi({
-          matkulId,
-          hari: hariSesi,
-          jamMulai,
-          jamSelesai,
-          ruang: ruangSesi.trim() || undefined,
-          tipe: tipeSesi,
-        });
+        await tambahSesi({ matkulId, ...data });
         showSnackbar({ message: 'Sesi perkuliahan ditambahkan' });
       }
       haptic('success');
@@ -172,27 +186,34 @@ export function DetailMataKuliah() {
   // Buka Dialog Edit Matkul
   const bukaDialogEditMatkul = () => {
     haptic('light');
-    setEditNama(matkul.nama);
-    setEditKode(matkul.kode || '');
-    setEditSks(String(matkul.sks || 3));
-    setEditDosen(matkul.dosen || '');
-    setEditRuangDefault(matkul.ruangDefault || '');
-    setEditCatatan(matkul.catatan || '');
-    setEditWarna(matkul.warna);
+    setNilaiMatkul({
+      nama: matkul.nama,
+      kode: matkul.kode || '',
+      sks: matkul.sks || 3,
+      dosen: matkul.dosen || '',
+      ruangDefault: matkul.ruangDefault || '',
+      catatan: matkul.catatan || '',
+      warna: matkul.warna,
+    });
+    setCobaSimpanMatkul(false);
     setDialogEditMatkulOpen(true);
   };
 
   const simpanEditMatkul = async () => {
-    if (!editNama.trim()) return;
+    if (!nilaiMatkul.nama.trim()) {
+      haptic('error');
+      setCobaSimpanMatkul(true);
+      return;
+    }
     try {
       await ubahMatkul(matkulId, {
-        nama: editNama.trim(),
-        kode: editKode.trim() || undefined,
-        sks: Number(editSks) || 3,
-        dosen: editDosen.trim() || undefined,
-        ruangDefault: editRuangDefault.trim() || undefined,
-        catatan: editCatatan.trim() || undefined,
-        warna: editWarna,
+        nama: nilaiMatkul.nama.trim(),
+        kode: nilaiMatkul.kode.trim() || undefined,
+        sks: nilaiMatkul.sks,
+        dosen: nilaiMatkul.dosen.trim() || undefined,
+        ruangDefault: nilaiMatkul.ruangDefault.trim() || undefined,
+        catatan: nilaiMatkul.catatan.trim() || undefined,
+        warna: nilaiMatkul.warna,
       });
       haptic('success');
       setDialogEditMatkulOpen(false);
@@ -835,287 +856,48 @@ export function DetailMataKuliah() {
       <Dialog
         open={dialogSesiOpen}
         onClose={() => setDialogSesiOpen(false)}
-        headline={editSesiId ? 'Ubah Sesi Pertemuan' : 'Tambah Sesi Pertemuan'}
+        headline={editSesiId ? 'Ubah Sesi Kuliah' : 'Tambah Sesi Kuliah'}
+        subtitle={`${matkul.nama} · berulang setiap minggu`}
         icon="schedule"
-        actions={
-          <div
-            style={{
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <Button
-              variant="outlined"
-              onClick={() => setDialogSesiOpen(false)}
-              style={{
-                flex: 1,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-              }}
-            >
-              Batal
-            </Button>
-            <Button
-              variant="filled"
-              icon="check"
-              onClick={simpanSesi}
-              style={{
-                flex: 1.2,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)',
-              }}
-            >
-              Simpan Sesi
-            </Button>
-          </div>
+        dangerAction={
+          editSesiId
+            ? {
+                label: 'Hapus sesi',
+                onClick: () => {
+                  setDialogSesiOpen(false);
+                  handleHapusSesi(editSesiId);
+                },
+              }
+            : undefined
         }
+        primaryAction={{ label: 'Simpan', icon: 'check', onClick: simpanSesi }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingTop: '4px' }}>
-          <Select
-            label="Hari Pertemuan"
-            value={String(hariSesi)}
-            onChange={(v) => setHariSesi(Number(v) as any)}
-            options={[
-              { value: '1', label: 'Senin' },
-              { value: '2', label: 'Selasa' },
-              { value: '3', label: 'Rabu' },
-              { value: '4', label: 'Kamis' },
-              { value: '5', label: 'Jumat' },
-              { value: '6', label: 'Sabtu' },
-              { value: '7', label: 'Minggu' },
-            ]}
-          />
-
-          {/* Time inputs using TimeField */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <TimeField
-              label="Jam Mulai"
-              value={jamMulai}
-              onChange={setJamMulai}
-            />
-            <TimeField
-              label="Jam Selesai"
-              value={jamSelesai}
-              onChange={setJamSelesai}
-            />
-          </div>
-
-          <TextField
-            label="Ruang Kelas (Opsional)"
-            value={ruangSesi}
-            onChange={setRuangSesi}
-            placeholder="Misal: R.302"
-          />
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 'var(--md-sys-typescale-label-medium-size)',
-                fontWeight: 700,
-                color: 'var(--md-sys-color-on-surface)',
-                marginBottom: '8px',
-              }}
-            >
-              Tipe Sesi Perkuliahan
-            </label>
-            <SegmentedButton
-              selected={tipeSesi}
-              onChange={(val) => setTipeSesi(val as any)}
-              segments={[
-                { value: 'teori', label: 'Teori' },
-                { value: 'praktikum', label: 'Praktikum' },
-              ]}
-            />
-          </div>
-        </div>
+        <FormSesi
+          nilai={nilaiSesi}
+          onChange={setNilaiSesi}
+          semuaSesi={semuaSesi}
+          abaikanSesiId={editSesiId}
+          namaMatkul={(id) => semuaMatkul.find((m) => m.id === id)?.nama ?? 'mata kuliah lain'}
+          tampilkanError={cobaSimpanSesi}
+        />
       </Dialog>
 
       {/* Dialog Edit Matkul */}
       <Dialog
         open={dialogEditMatkulOpen}
         onClose={() => setDialogEditMatkulOpen(false)}
-        headline="Ubah Data Mata Kuliah"
+        headline="Ubah Mata Kuliah"
+        subtitle="Perubahan langsung terlihat di jadwal dan tugas."
         icon="edit"
-        actions={
-          <div
-            style={{
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <Button
-              variant="outlined"
-              onClick={() => setDialogEditMatkulOpen(false)}
-              style={{
-                flex: 1,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-              }}
-            >
-              Batal
-            </Button>
-            <Button
-              variant="filled"
-              icon="check"
-              disabled={!editNama.trim()}
-              onClick={simpanEditMatkul}
-              style={{
-                flex: 1.2,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)',
-              }}
-            >
-              Simpan Perubahan
-            </Button>
-          </div>
-        }
+        primaryAction={{ label: 'Simpan', icon: 'check', onClick: simpanEditMatkul }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingTop: '4px' }}>
-          {/* Section: Identitas Utama */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <TextField
-              label="Nama Mata Kuliah"
-              value={editNama}
-              onChange={setEditNama}
-              required
-              autoFocus
-            />
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: '10px',
-                width: '100%',
-                boxSizing: 'border-box',
-              }}
-            >
-              <div style={{ minWidth: 0, width: '100%' }}>
-                <TextField
-                  label="Kode Mata Kuliah"
-                  value={editKode}
-                  onChange={setEditKode}
-                  placeholder="IF202"
-                />
-              </div>
-              <div style={{ minWidth: 0, width: '100%' }}>
-                <TextField
-                  label="Beban SKS"
-                  value={editSks}
-                  onChange={setEditSks}
-                  type="number"
-                  placeholder="3"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Section: Dosen & Ruang & Catatan */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <TextField
-              label="Dosen Pengampu"
-              value={editDosen}
-              onChange={setEditDosen}
-              placeholder="Nama Dosen"
-            />
-
-            <TextField
-              label="Ruang Kelas Default"
-              value={editRuangDefault}
-              onChange={setEditRuangDefault}
-              placeholder="Gedung C R.101"
-            />
-
-            <TextField
-              label="Catatan Tambahan (Opsional)"
-              value={editCatatan}
-              onChange={setEditCatatan}
-              placeholder="Keterangan kontrak kuliah, link materi, dll."
-              rows={2}
-            />
-          </div>
-
-          {/* Section: Palet Warna */}
-          <div
-            style={{
-              padding: '14px 16px',
-              backgroundColor: 'var(--md-sys-color-surface-container)',
-              borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-              border: '1px solid var(--md-sys-color-outline-variant)',
-            }}
-          >
-            <div
-              style={{
-                fontSize: 'var(--md-sys-typescale-label-medium-size)',
-                fontWeight: 700,
-                color: 'var(--md-sys-color-on-surface)',
-                marginBottom: '10px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-              }}
-            >
-              <span
-                style={{
-                  display: 'inline-block',
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '50%',
-                  backgroundColor: editWarna,
-                }}
-              />
-              Warna Label Mata Kuliah
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-              {DAFTAR_WARNA_MATKUL.map((colorToken) => {
-                const isSelected = editWarna === colorToken;
-                return (
-                  <button
-                    key={colorToken}
-                    type="button"
-                    aria-label={`Pilih warna ${colorToken}`}
-                    onClick={() => {
-                      haptic('selection');
-                      setEditWarna(colorToken);
-                    }}
-                    style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
-                      backgroundColor: colorToken,
-                      border: isSelected
-                        ? '3px solid var(--md-sys-color-on-surface)'
-                        : '2px solid transparent',
-                      transform: isSelected ? 'scale(1.1)' : 'scale(1)',
-                      boxShadow: isSelected ? '0 2px 8px rgba(0,0,0,0.25)' : 'none',
-                      transition: 'all 150ms ease',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      outline: 'none',
-                    }}
-                  >
-                    {isSelected && (
-                      <Icon name="check" size="20px" color="#ffffff" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <FormMataKuliah
+          nilai={nilaiMatkul}
+          onChange={setNilaiMatkul}
+          errorNama={cobaSimpanMatkul && !nilaiMatkul.nama.trim() ? 'Nama mata kuliah wajib diisi' : undefined}
+          denganCatatan
+          autoFocus={false}
+        />
       </Dialog>
 
       {/* Dialog Konfirmasi Hapus Matkul */}
@@ -1124,41 +906,9 @@ export function DetailMataKuliah() {
         onClose={() => setDialogHapusOpen(false)}
         headline="Hapus Mata Kuliah?"
         icon="warning"
-        actions={
-          <div
-            style={{
-              display: 'flex',
-              gap: '12px',
-              justifyContent: 'flex-end',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <Button
-              variant="text"
-              onClick={() => setDialogHapusOpen(false)}
-              style={{ minWidth: '88px', fontWeight: 700 }}
-            >
-              Batal
-            </Button>
-            <Button
-              variant="filled"
-              icon="delete"
-              onClick={konfirmasiHapusMatkul}
-              style={{
-                backgroundColor: 'var(--md-sys-color-error)',
-                color: 'var(--md-sys-color-on-error)',
-                padding: '10px 22px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-              }}
-            >
-              Hapus Permanen
-            </Button>
-          </div>
-        }
+        primaryAction={{ label: 'Hapus', icon: 'delete', onClick: konfirmasiHapusMatkul, nada: 'bahaya' }}
       >
-        <p className="typescale-body-medium">
+        <p className="typescale-body-medium" style={{ margin: 0 }}>
           Mata kuliah <strong>{matkul.nama}</strong> beserta seluruh sesi jadwal dan tugas terkaitnya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.
         </p>
       </Dialog>

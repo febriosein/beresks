@@ -14,3 +14,17 @@ export const DAFTAR_WARNA_MATKUL = [
 export function dapatkanWarnaMatkulDefault(index: number): string {
   return DAFTAR_WARNA_MATKUL[index % DAFTAR_WARNA_MATKUL.length];
 }
+
+/** Nama warna (urutan sama dengan DAFTAR_WARNA_MATKUL) untuk label aksesibilitas. */
+export const NAMA_WARNA_MATKUL = [
+  'Merah',
+  'Oranye',
+  'Kuning tua',
+  'Hijau',
+  'Hijau toska',
+  'Biru',
+  'Nila',
+  'Ungu',
+  'Merah muda',
+  'Zaitun',
+];

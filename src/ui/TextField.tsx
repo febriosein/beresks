@@ -103,7 +103,8 @@ export function TextField({
       max={max}
       step={step}
       class={className}
-      style={style}
+      // Selebar wadahnya secara bawaan (md-outlined-text-field aslinya inline)
+      style={{ width: '100%', ...style }}
       onKeyDown={onKeyDown}
       onInput={(e: any) => onChange(e.target.value ?? '')}
       onChange={(e: any) => onChange(e.target.value ?? '')}

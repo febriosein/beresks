@@ -1,16 +1,13 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { addDays, format } from 'date-fns';
 import {
-  BottomSheet,
+  Dialog,
   TextField,
   Select,
-  Button,
-  ChipSet,
-  FilterChip,
-  AssistChip,
-  Checkbox,
   DateField,
   Icon,
+  LabelForm,
+  TombolPilihan,
   showSnackbar,
 } from '../../ui/index.js';
 import { useQuickAddStore } from './useQuickAddStore.js';
@@ -23,6 +20,8 @@ import {
   hapusTugas,
   ambilTugasById,
 } from '../../data/repo/index.js';
+import { hapusTugasDenganUrungkan } from '../tugas/aksiTugas.js';
+import { id as localeId } from 'date-fns/locale';
 import {
   cariSesiSedangBerlangsungAtauBaruBerakhir,
   cariTenggatPertemuanBerikutnya,
@@ -60,10 +59,20 @@ export function QuickAddSheet() {
   const [prioritas, setPrioritas] = useState(draftPrioritas);
   const [showCatatan, setShowCatatan] = useState(Boolean(draftCatatan));
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [cobaSimpan, setCobaSimpan] = useState(false);
+  const [catatanBaruDibuka, setCatatanBaruDibuka] = useState(false);
 
-  // Sinkronisasi state lokal saat sheet dibuka atau ganti mode
+  // Sinkronisasi state lokal SEKALI setiap sheet dibuka (atau target ubah berganti).
+  // Jangan diulang tiap draft berubah: ketikan akan mereset matkul, error, dan pemilih tanggal.
+  const kunciSinkron = useRef<string | null>(null);
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      kunciSinkron.current = null;
+      return;
+    }
+    const kunci = `${mode}:${editTugasId ?? 'baru'}`;
+    if (kunciSinkron.current === kunci) return;
+    kunciSinkron.current = kunci;
 
     setJudul(draftJudul);
     setCatatan(draftCatatan);
@@ -72,18 +81,26 @@ export function QuickAddSheet() {
     setShowCatatan(Boolean(draftCatatan));
     setTenggatManualDipilih(isEditMode || Boolean(draftTenggat));
     setShowDatePicker(false);
+    setCobaSimpan(false);
+    setCatatanBaruDibuka(false);
+    // Matkul awal dipilih oleh efek di bawah (menunggu daftar matkul termuat)
+    setMatkulId('');
+  }, [isOpen, mode, editTugasId, isEditMode, draftJudul, draftCatatan, draftPrioritas, draftTenggat]);
 
+  // Pilih mata kuliah awal: yang dipilih pemanggil, sesi yang sedang berlangsung, atau yang pertama
+  useEffect(() => {
+    if (!isOpen || matkulId || daftarMatkul.length === 0) return;
     if (preselectedMatkulId) {
       setMatkulId(String(preselectedMatkulId));
-    } else if (daftarMatkul.length > 0) {
-      const sesiAktif = cariSesiSedangBerlangsungAtauBaruBerakhir(daftarSesi);
-      if (sesiAktif && daftarMatkul.some((m) => m.id === sesiAktif.matkulId)) {
-        setMatkulId(String(sesiAktif.matkulId));
-      } else {
-        setMatkulId(String(daftarMatkul[0].id));
-      }
+      return;
     }
-  }, [isOpen, isEditMode, editTugasId, draftJudul, draftCatatan, draftPrioritas, draftTenggat, preselectedMatkulId, daftarMatkul, daftarSesi]);
+    const sesiAktif = cariSesiSedangBerlangsungAtauBaruBerakhir(daftarSesi);
+    if (sesiAktif && daftarMatkul.some((m) => m.id === sesiAktif.matkulId)) {
+      setMatkulId(String(sesiAktif.matkulId));
+    } else {
+      setMatkulId(String(daftarMatkul[0].id));
+    }
+  }, [isOpen, matkulId, preselectedMatkulId, daftarMatkul, daftarSesi]);
 
   // Simpan draft hanya di mode tambah
   useEffect(() => {
@@ -135,7 +152,8 @@ export function QuickAddSheet() {
     let finalTenggat = tenggat;
 
     if (!judulBersih) {
-      showSnackbar({ message: 'Judul tugas wajib diisi' });
+      haptic('error');
+      setCobaSimpan(true);
       return;
     }
 
@@ -193,6 +211,7 @@ export function QuickAddSheet() {
         setTenggat(null);
         setTenggatManualDipilih(false);
         setShowCatatan(false);
+        setCobaSimpan(false);
         setDraft({
           draftJudul: '',
           draftCatatan: '',
@@ -206,279 +225,239 @@ export function QuickAddSheet() {
     }
   };
 
-  // Hapus tugas saat di mode ubah
+  // Hapus tugas saat di mode ubah (bisa diurungkan, dipulihkan persis)
   const handleHapus = async () => {
     if (!isEditMode || !editTugasId) return;
 
     haptic('warning');
     const existing = await ambilTugasById(editTugasId);
-    await hapusTugas(editTugasId);
-
     closeQuickAdd();
     resetDraft();
-
-    showSnackbar({
-      message: 'Tugas dihapus',
-      actionLabel: 'Urungkan',
-      duration: 6000,
-      onAction: async () => {
-        if (existing) {
-          await tambahTugas({
-            matkulId: existing.matkulId,
-            judul: existing.judul,
-            catatan: existing.catatan,
-            prioritas: existing.prioritas,
-            tenggat: existing.tenggat,
-            status: existing.status,
-          });
-        }
-      },
-    });
+    if (existing) await hapusTugasDenganUrungkan(existing);
   };
 
-  // Sticky footer buttons
-  const footerContent = (
-    <div
-      style={{
-        width: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '8px',
-      }}
-    >
-      {isEditMode ? (
-        <>
-          <Button
-            variant="text"
-            icon="delete"
-            onClick={handleHapus}
-            style={{ color: 'var(--md-sys-color-error)' }}
-          >
-            Hapus
-          </Button>
-          <Button
-            variant="filled"
-            icon="check"
-            disabled={!judul.trim() || daftarMatkul.length === 0}
-            onClick={() => simpan(false)}
-          >
-            Simpan Perubahan
-          </Button>
-        </>
-      ) : (
-        <>
-          <Button
-            variant="text"
-            disabled={!judul.trim() || daftarMatkul.length === 0}
-            onClick={() => simpan(true)}
-          >
-            Simpan & Tambah Lagi
-          </Button>
-          <Button
-            variant="filled"
-            icon="add"
-            disabled={!judul.trim() || daftarMatkul.length === 0}
-            onClick={() => simpan(false)}
-          >
-            Simpan
-          </Button>
-        </>
-      )}
-    </div>
-  );
+  const tutup = () => {
+    closeQuickAdd();
+    resetDraft();
+  };
+
+  const opsiTenggat = [
+    { label: 'Hari ini', ms: hariIniMs },
+    { label: 'Besok', ms: besokMs },
+    { label: '3 hari', ms: tigaHariMs },
+    ...(pertemuanBerikutnyaMs ? [{ label: 'Pertemuan berikutnya', ms: pertemuanBerikutnyaMs }] : []),
+    { label: 'Minggu depan', ms: mingguDepanMs },
+  ];
+  const tenggatKustom = tenggat !== null && !opsiTenggat.some((o) => o.ms === tenggat);
+  const errorJudul = cobaSimpan && !judul.trim() ? 'Judul tugas wajib diisi' : undefined;
+  const tidakAdaMatkul = daftarMatkul.length === 0;
 
   return (
-    <BottomSheet
+    <Dialog
       open={isOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          closeQuickAdd();
-          resetDraft();
-        }
-      }}
-      title={isEditMode ? 'Ubah Tugas' : 'Catat Tugas Baru'}
-      description={isEditMode ? 'Edit detail tugas yang dipilih' : 'Catat tugas baru secepat mungkin'}
-      footer={footerContent}
+      onClose={tutup}
+      headline={isEditMode ? 'Ubah Tugas' : 'Catat Tugas Baru'}
+      subtitle={isEditMode ? undefined : 'Ketik "besok" atau "jumat" di judul, tenggat terisi otomatis.'}
+      icon={isEditMode ? 'edit' : 'add_task'}
+      dangerAction={isEditMode ? { label: 'Hapus tugas', onClick: handleHapus } : undefined}
+      secondaryAction={
+        isEditMode
+          ? undefined
+          : { label: 'Simpan & Tambah', onClick: () => simpan(true), disabled: tidakAdaMatkul }
+      }
+      primaryAction={{ label: 'Simpan', icon: 'check', onClick: () => simpan(false), disabled: tidakAdaMatkul }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {/* Input Judul Tugas */}
-        <div>
-          <TextField
-            label="Judul Tugas"
-            value={judul}
-            onChange={handleJudulChange}
-            placeholder="Misal: Laporan praktikum jumat"
-            autoFocus={isOpen}
-            required
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                simpan(false);
-              }
-            }}
-          />
+      {/* Judul */}
+      <div>
+        <TextField
+          label="Judul Tugas"
+          value={judul}
+          onChange={(v) => {
+            handleJudulChange(v);
+            if (v.trim()) setCobaSimpan(false);
+          }}
+          error={Boolean(errorJudul)}
+          errorText={errorJudul}
+          placeholder="Misal: Laporan praktikum jumat"
+          autoFocus={isOpen}
+          required
+        />
 
-          {/* Pratinjau Deteksi Bahasa Alami */}
-          {!tenggatManualDipilih && parsedNL && parsedNL.tenggat !== undefined && (
-            <div
-              style={{
-                marginTop: '6px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 10px',
-                borderRadius: 'var(--md-sys-shape-corner-small, 8px)',
-                backgroundColor: 'var(--md-sys-color-secondary-container)',
-                color: 'var(--md-sys-color-on-secondary-container)',
-                fontSize: 'var(--md-sys-typescale-label-small-size, 11px)',
-                fontWeight: 'bold',
-              }}
-            >
-              <Icon name="event_upcoming" size="14px" />
-              <span>Terdeteksi tenggat: {formatTenggat(parsedNL.tenggat)}</span>
-            </div>
-          )}
-        </div>
-
-        {/* Pilihan Mata Kuliah */}
-        {daftarMatkul.length > 0 ? (
-          <Select
-            label="Mata Kuliah"
-            value={matkulId}
-            onChange={(val) => setMatkulId(val)}
-            options={daftarMatkul.map((m) => ({
-              value: String(m.id),
-              label: m.nama,
-              supportingText: m.kode ? `${m.kode} · ${m.dosen || ''}` : m.dosen,
-              color: m.warna,
-            }))}
-          />
-        ) : (
+        {/* Pratinjau deteksi tenggat dari judul */}
+        {!tenggatManualDipilih && parsedNL && parsedNL.tenggat !== undefined && (
           <div
+            role="status"
             style={{
-              fontSize: 'var(--md-sys-typescale-body-small-size)',
-              color: 'var(--md-sys-color-error)',
-            }}
-          >
-            Belum ada mata kuliah. Silakan buat mata kuliah terlebih dahulu di tab Mata Kuliah.
-          </div>
-        )}
-
-        {/* Chip Pilihan Tenggat Waktu */}
-        <div>
-          <div
-            style={{
-              fontSize: 'var(--md-sys-typescale-label-medium-size)',
-              color: 'var(--md-sys-color-on-surface-variant)',
-              marginBottom: '8px',
-              fontWeight: 500,
-            }}
-          >
-            Tenggat Waktu:
-          </div>
-          <ChipSet>
-            <FilterChip
-              label="Hari Ini"
-              selected={tenggat === hariIniMs}
-              onClick={() => handlePilihTenggatChip(hariIniMs)}
-            />
-            <FilterChip
-              label="Besok"
-              selected={tenggat === besokMs}
-              onClick={() => handlePilihTenggatChip(besokMs)}
-            />
-            <FilterChip
-              label="3 Hari"
-              selected={tenggat === tigaHariMs}
-              onClick={() => handlePilihTenggatChip(tigaHariMs)}
-            />
-            {pertemuanBerikutnyaMs && (
-              <FilterChip
-                label="Pertemuan Berikutnya"
-                selected={tenggat === pertemuanBerikutnyaMs}
-                onClick={() => handlePilihTenggatChip(pertemuanBerikutnyaMs)}
-              />
-            )}
-            <FilterChip
-              label="Minggu Depan"
-              selected={tenggat === mingguDepanMs}
-              onClick={() => handlePilihTenggatChip(mingguDepanMs)}
-            />
-            <AssistChip
-              label={
-                tenggat && ![hariIniMs, besokMs, tigaHariMs, pertemuanBerikutnyaMs, mingguDepanMs].includes(tenggat)
-                  ? format(new Date(tenggat), 'd MMM yyyy')
-                  : 'Pilih Tanggal'
-              }
-              icon="calendar_today"
-              onClick={() => setShowDatePicker((v) => !v)}
-            />
-          </ChipSet>
-
-          {showDatePicker && (
-            <div style={{ marginTop: '12px' }}>
-              <DateField
-                label="Pilih Tanggal Tenggat"
-                value={tenggat ? format(new Date(tenggat), 'yyyy-MM-dd') : ''}
-                onChange={(val) => {
-                  if (val) {
-                    const [y, m, d] = val.split('-').map(Number);
-                    const dt = setAkhirHari(new Date(y, m - 1, d));
-                    setTenggatManualDipilih(true);
-                    setTenggat(dt.getTime());
-                  } else {
-                    setTenggat(null);
-                  }
-                }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Opsi Tambahan: Catatan dan Penting */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {!showCatatan && (
-            <Button
-              variant="text"
-              icon="notes"
-              onClick={() => setShowCatatan(true)}
-            >
-              + Catatan
-            </Button>
-          )}
-
-          <label
-            style={{
+              marginTop: '8px',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '8px',
-              cursor: 'pointer',
-              fontFamily: 'var(--md-ref-typeface-plain)',
-              fontSize: 'var(--md-sys-typescale-body-medium-size)',
-              userSelect: 'none',
-              minHeight: '48px',
+              gap: '6px',
+              padding: '4px 10px',
+              borderRadius: 'var(--md-sys-shape-corner-small, 8px)',
+              backgroundColor: 'var(--md-sys-color-secondary-container)',
+              color: 'var(--md-sys-color-on-secondary-container)',
+              fontSize: 'var(--md-sys-typescale-label-medium-size, 12px)',
+              fontWeight: 700,
             }}
           >
-            <Checkbox
-              checked={prioritas}
-              onChange={(c) => setPrioritas(c)}
-              ariaLabel="Tandai Penting"
-            />
-            <span style={{ fontWeight: 500 }}>Penting</span>
-          </label>
-        </div>
-
-        {showCatatan && (
-          <TextField
-            label="Catatan Tambahan (Opsional)"
-            value={catatan}
-            onChange={setCatatan}
-            placeholder="Keterangan format, link pengumpulan, instruksi dosen, dll."
-            rows={2}
-          />
+            <Icon name="event_upcoming" size="16px" />
+            <span>Tenggat terdeteksi: {formatTenggat(parsedNL.tenggat)}</span>
+          </div>
         )}
       </div>
-    </BottomSheet>
+
+      {/* Mata kuliah */}
+      {!tidakAdaMatkul ? (
+        <Select
+          label="Mata Kuliah"
+          value={matkulId}
+          onChange={(val) => setMatkulId(val)}
+          options={daftarMatkul.map((m) => ({
+            value: String(m.id),
+            label: m.nama,
+            supportingText: [m.kode, m.dosen].filter(Boolean).join(' · ') || undefined,
+            color: m.warna,
+          }))}
+        />
+      ) : (
+        <div
+          role="alert"
+          className="typescale-body-medium"
+          style={{
+            padding: '12px 14px',
+            borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
+            backgroundColor: 'var(--md-sys-color-error-container)',
+            color: 'var(--md-sys-color-on-error-container)',
+          }}
+        >
+          Belum ada mata kuliah. Tambahkan dulu di tab Mata Kuliah.
+        </div>
+      )}
+
+      {/* Tenggat */}
+      <div>
+        <LabelForm id="label-tenggat-tugas">Tenggat</LabelForm>
+        <div role="radiogroup" aria-labelledby="label-tenggat-tugas" className="bs-baris-geser">
+          {opsiTenggat.map((o) => (
+            <TombolPilihan
+              key={o.label}
+              peran="radio"
+              terpilih={tenggat === o.ms}
+              onClick={() => {
+                setShowDatePicker(false);
+                handlePilihTenggatChip(o.ms);
+              }}
+            >
+              {o.label}
+            </TombolPilihan>
+          ))}
+          <TombolPilihan
+            peran="radio"
+            icon="calendar_today"
+            terpilih={tenggatKustom || showDatePicker}
+            onClick={() => setShowDatePicker((v) => !v)}
+          >
+            {tenggatKustom ? format(new Date(tenggat!), 'd MMM', { locale: localeId }) : 'Pilih tanggal'}
+          </TombolPilihan>
+        </div>
+
+        {showDatePicker && (
+          <div style={{ marginTop: '16px' }}>
+            <DateField
+              label="Tanggal Tenggat"
+              value={tenggat ? format(new Date(tenggat), 'yyyy-MM-dd') : ''}
+              onChange={(val) => {
+                if (val) {
+                  const [y, m, d] = val.split('-').map(Number);
+                  setTenggatManualDipilih(true);
+                  setTenggat(setAkhirHari(new Date(y, m - 1, d)).getTime());
+                } else {
+                  setTenggat(null);
+                }
+              }}
+            />
+          </div>
+        )}
+
+        {/* Ringkasan tenggat terpilih */}
+        <div
+          className="typescale-body-medium"
+          style={{
+            marginTop: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            minHeight: '32px',
+            color: tenggat ? 'var(--md-sys-color-on-surface)' : 'var(--md-sys-color-on-surface-variant)',
+          }}
+        >
+          <Icon name="event" size="18px" color="var(--md-sys-color-on-surface-variant)" />
+          <span style={{ flex: 1 }}>
+            {tenggat
+              ? format(new Date(tenggat), "EEEE, d MMMM yyyy '·' HH:mm", { locale: localeId })
+              : 'Tanpa tenggat'}
+          </span>
+          {tenggat && (
+            <button
+              type="button"
+              onClick={() => {
+                haptic('selection');
+                setTenggatManualDipilih(true);
+                setTenggat(null);
+                setShowDatePicker(false);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: '6px 8px',
+                margin: '-6px -8px -6px 0',
+                cursor: 'pointer',
+                color: 'var(--md-sys-color-primary)',
+                fontWeight: 700,
+                fontSize: 'var(--md-sys-typescale-label-large-size, 14px)',
+              }}
+            >
+              Hapus
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Opsi tambahan */}
+      <div>
+        <LabelForm>Lainnya</LabelForm>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <TombolPilihan
+            icon="notes"
+            terpilih={showCatatan}
+            onClick={() => {
+              if (!showCatatan) {
+                setShowCatatan(true);
+                setCatatanBaruDibuka(true);
+              } else if (!catatan.trim()) {
+                setShowCatatan(false);
+              }
+            }}
+          >
+            Catatan
+          </TombolPilihan>
+          <TombolPilihan icon="flag" terpilih={prioritas} onClick={() => setPrioritas((v) => !v)}>
+            Penting
+          </TombolPilihan>
+        </div>
+      </div>
+
+      {showCatatan && (
+        <TextField
+          label="Catatan"
+          value={catatan}
+          onChange={setCatatan}
+          placeholder="Format, link pengumpulan, instruksi dosen, dll."
+          type="textarea"
+          rows={3}
+          autoFocus={catatanBaruDibuka}
+        />
+      )}
+    </Dialog>
   );
 }

@@ -486,68 +486,34 @@ export function Pengaturan() {
       <Dialog
         open={dialogSemesterOpen}
         onClose={() => setDialogSemesterOpen(false)}
-        headline="Tambah Semester Baru"
+        headline="Tambah Semester"
+        subtitle="Semester baru langsung dijadikan aktif."
         icon="school"
-        actions={
-          <div
-            style={{
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <Button
-              variant="outlined"
-              onClick={() => setDialogSemesterOpen(false)}
-              style={{
-                flex: 1,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-              }}
-            >
-              Batal
-            </Button>
-            <Button
-              variant="filled"
-              icon="check"
-              disabled={!namaSemester.trim()}
-              onClick={handleSimpanSemester}
-              style={{
-                flex: 1.2,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)',
-              }}
-            >
-              Simpan & Aktifkan
-            </Button>
-          </div>
-        }
+        primaryAction={{
+          label: 'Simpan',
+          icon: 'check',
+          onClick: handleSimpanSemester,
+          disabled: !namaSemester.trim(),
+        }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '8px' }}>
-          <TextField
-            label="Nama Semester"
-            value={namaSemester}
-            onChange={setNamaSemester}
-            placeholder="Contoh: Semester 4 Genap"
-            required
-            autoFocus
-          />
+        <TextField
+          label="Nama Semester"
+          value={namaSemester}
+          onChange={setNamaSemester}
+          placeholder="Contoh: Semester 4 Genap"
+          required
+          autoFocus
+        />
 
-          <DateField
-            label="Tanggal Mulai"
-            value={tglMulai}
-            onChange={setTglMulai}
-          />
-
-          <DateField
-            label="Tanggal Selesai"
-            value={tglSelesai}
-            onChange={setTglSelesai}
-          />
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
+            gap: '16px 12px',
+          }}
+        >
+          <DateField label="Tanggal Mulai" value={tglMulai} onChange={setTglMulai} />
+          <DateField label="Tanggal Selesai" value={tglSelesai} onChange={setTglSelesai} />
         </div>
       </Dialog>
 
@@ -557,22 +523,9 @@ export function Pengaturan() {
         onClose={() => setDialogRestoreOpen(false)}
         headline="Pulihkan Cadangan Data?"
         icon="warning"
-        actions={
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', width: '100%' }}>
-            <Button variant="text" onClick={() => setDialogRestoreOpen(false)}>
-              Batal
-            </Button>
-            <Button
-              variant="filled"
-              onClick={handleKonfirmasiRestore}
-              style={{ backgroundColor: 'var(--md-sys-color-error)', color: 'var(--md-sys-color-on-error)', fontWeight: 700 }}
-            >
-              Ganti & Pulihkan
-            </Button>
-          </div>
-        }
+        primaryAction={{ label: 'Pulihkan', icon: 'restart_alt', onClick: handleKonfirmasiRestore, nada: 'bahaya' }}
       >
-        <p className="typescale-body-medium">
+        <p className="typescale-body-medium" style={{ margin: 0 }}>
           Memulihkan cadangan akan menggantikan seluruh data jadwal, mata kuliah, dan tugas yang ada saat ini dengan data dari file cadangan ({payloadRestore?.data.mataKuliah.length} mata kuliah, {payloadRestore?.data.tugas.length} tugas).
         </p>
       </Dialog>

@@ -1,5 +1,7 @@
+import { useId } from 'react';
 import type { CSSProperties, ChangeEvent } from 'react';
 import { Icon } from '../Icon.js';
+import { FieldFrame } from '../FieldFrame.js';
 
 interface InputFieldProps {
   label: string;
@@ -7,211 +9,79 @@ interface InputFieldProps {
   onChange: (value: string) => void;
   required?: boolean;
   disabled?: boolean;
+  /** Ikon di kiri (opsional). Picker bawaan browser sudah menampilkan ikonnya sendiri. */
   icon?: string;
+  /** Pesan error; bila diisi, isian ditandai merah */
   error?: string;
+  /** Teks bantuan di bawah isian (ditampilkan bila tidak ada error) */
+  supportingText?: string;
+  min?: string;
+  max?: string;
   className?: string;
   style?: CSSProperties;
   id?: string;
 }
 
-export function TimeField({
+function NativeField({
+  type,
   label,
   value,
   onChange,
   required,
   disabled,
-  icon = 'schedule',
+  icon,
   error,
-  className = '',
+  supportingText,
+  min,
+  max,
+  className,
   style,
   id,
-}: InputFieldProps) {
-  const inputId = id || `time-field-${label.toLowerCase().replace(/\s+/g, '-')}`;
+}: InputFieldProps & { type: 'time' | 'date' }) {
+  const autoId = useId();
+  const inputId = id || `${type}-${autoId}`;
 
   return (
-    <div
-      className={`bs-time-field ${className}`.trim()}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '4px',
-        width: '100%',
-        minWidth: 0,
-        ...style,
-      }}
+    <FieldFrame
+      label={label}
+      required={required}
+      error={Boolean(error)}
+      disabled={disabled}
+      supportingText={error || supportingText}
+      htmlFor={inputId}
+      className={className}
+      style={style}
+      leading={
+        icon ? (
+          <Icon
+            name={icon}
+            size="20px"
+            color={error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-on-surface-variant)'}
+            style={{ flexShrink: 0 }}
+          />
+        ) : undefined
+      }
     >
-      <label
-        htmlFor={inputId}
-        style={{
-          fontFamily: 'var(--md-ref-typeface-plain)',
-          fontSize: 'var(--md-sys-typescale-label-medium-size, 12px)',
-          fontWeight: 'var(--md-ref-typeface-weight-medium, 500)',
-          color: error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-on-surface-variant)',
-        }}
-      >
-        {label}
-        {required && ' *'}
-      </label>
-
-      <div
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          backgroundColor: 'var(--md-sys-color-surface-container-high)',
-          borderRadius: 'var(--md-sys-shape-corner-small, 8px)',
-          border: `1px solid ${error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-outline-variant)'}`,
-          minHeight: '48px',
-          padding: '0 12px',
-          boxSizing: 'border-box',
-          minWidth: 0,
-        }}
-      >
-        {icon && (
-          <span style={{ marginRight: '8px', display: 'flex', alignItems: 'center' }}>
-            <Icon
-              name={icon}
-              size="20px"
-              color={error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-on-surface-variant)'}
-            />
-          </span>
-        )}
-        <input
-          id={inputId}
-          type="time"
-          value={value}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-          required={required}
-          disabled={disabled}
-          className="tabular"
-          style={{
-            flex: 1,
-            border: 'none',
-            background: 'transparent',
-            color: 'var(--md-sys-color-on-surface)',
-            fontFamily: 'var(--md-ref-typeface-brand)',
-            fontSize: 'var(--md-sys-typescale-body-large-size, 16px)',
-            fontWeight: 500,
-            outline: 'none',
-            minHeight: '44px',
-            width: '100%',
-            minWidth: 0,
-          }}
-        />
-      </div>
-
-      {error && (
-        <span
-          style={{
-            fontSize: 'var(--md-sys-typescale-body-small-size, 12px)',
-            color: 'var(--md-sys-color-error)',
-            marginTop: '2px',
-          }}
-        >
-          {error}
-        </span>
-      )}
-    </div>
+      <input
+        id={inputId}
+        type={type}
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+        required={required}
+        disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        className="bs-field__input"
+      />
+    </FieldFrame>
   );
 }
 
-export function DateField({
-  label,
-  value,
-  onChange,
-  required,
-  disabled,
-  icon = 'calendar_today',
-  error,
-  className = '',
-  style,
-  id,
-}: InputFieldProps) {
-  const inputId = id || `date-field-${label.toLowerCase().replace(/\s+/g, '-')}`;
+export function TimeField(props: InputFieldProps) {
+  return <NativeField type="time" {...props} />;
+}
 
-  return (
-    <div
-      className={`bs-date-field ${className}`.trim()}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '4px',
-        width: '100%',
-        minWidth: 0,
-        ...style,
-      }}
-    >
-      <label
-        htmlFor={inputId}
-        style={{
-          fontFamily: 'var(--md-ref-typeface-plain)',
-          fontSize: 'var(--md-sys-typescale-label-medium-size, 12px)',
-          fontWeight: 'var(--md-ref-typeface-weight-medium, 500)',
-          color: error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-on-surface-variant)',
-        }}
-      >
-        {label}
-        {required && ' *'}
-      </label>
-
-      <div
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          backgroundColor: 'var(--md-sys-color-surface-container-high)',
-          borderRadius: 'var(--md-sys-shape-corner-small, 8px)',
-          border: `1px solid ${error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-outline-variant)'}`,
-          minHeight: '48px',
-          padding: '0 12px',
-          boxSizing: 'border-box',
-          minWidth: 0,
-        }}
-      >
-        {icon && (
-          <span style={{ marginRight: '8px', display: 'flex', alignItems: 'center' }}>
-            <Icon
-              name={icon}
-              size="20px"
-              color={error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-on-surface-variant)'}
-            />
-          </span>
-        )}
-        <input
-          id={inputId}
-          type="date"
-          value={value}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-          required={required}
-          disabled={disabled}
-          className="tabular"
-          style={{
-            flex: 1,
-            border: 'none',
-            background: 'transparent',
-            color: 'var(--md-sys-color-on-surface)',
-            fontFamily: 'var(--md-ref-typeface-brand)',
-            fontSize: 'var(--md-sys-typescale-body-large-size, 16px)',
-            fontWeight: 500,
-            outline: 'none',
-            minHeight: '44px',
-            width: '100%',
-            minWidth: 0,
-          }}
-        />
-      </div>
-
-      {error && (
-        <span
-          style={{
-            fontSize: 'var(--md-sys-typescale-body-small-size, 12px)',
-            color: 'var(--md-sys-color-error)',
-            marginTop: '2px',
-          }}
-        >
-          {error}
-        </span>
-      )}
-    </div>
-  );
+export function DateField(props: InputFieldProps) {
+  return <NativeField type="date" {...props} />;
 }

@@ -127,7 +127,8 @@ export function BottomSheet({
             style={{
               flex: 1,
               overflowY: 'auto',
-              padding: '0 20px 16px 20px',
+              // Jarak atas agar label isian outlined yang mengambang tidak terpotong
+              padding: '8px 20px 16px 20px',
               paddingBottom: footer
                 ? '16px'
                 : `calc(24px + var(--bs-safe-bottom, 0px) + ${keyboardInset}px)`,

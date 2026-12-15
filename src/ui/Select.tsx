@@ -3,6 +3,7 @@ import { Drawer } from 'vaul';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import { Icon } from './Icon.js';
+import { FieldFrame } from './FieldFrame.js';
 import { useKeyboardInset } from '../lib/useKeyboardInset.js';
 import { haptic } from '../lib/haptic.js';
 import type { CSSProperties } from 'react';
@@ -177,125 +178,101 @@ function MobileSelect({
     setOpen(false);
   };
 
-  const borderColor = error
-    ? 'var(--md-sys-color-error)'
-    : open
-    ? 'var(--md-sys-color-primary)'
-    : 'var(--md-sys-color-outline)';
-
   return (
     <div className={className} style={{ width: '100%', ...style }}>
-      {/* Field pemicu bergaya M3 outlined */}
-      <button
-        type="button"
-        onClick={bukaPicker}
+      {/* Field pemicu: bingkai outlined yang sama dengan isian lain */}
+      <FieldFrame
+        label={label}
+        required={required}
+        aktif={open}
+        error={error}
         disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={`${label}: ${selectedOption?.label ?? 'belum dipilih'}`}
-        style={{
-          position: 'relative',
-          width: '100%',
-          minHeight: '56px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '8px 12px 8px 16px',
-          background: 'transparent',
-          border: `${open || error ? 2 : 1}px solid ${borderColor}`,
-          borderRadius: 'var(--md-sys-shape-corner-extra-small, 4px)',
-          color: 'var(--md-sys-color-on-surface)',
-          fontFamily: 'var(--md-ref-typeface-plain)',
-          textAlign: 'left',
-          cursor: disabled ? 'default' : 'pointer',
-          opacity: disabled ? 0.38 : 1,
-          boxSizing: 'border-box',
-        }}
+        supportingText={error && errorText ? errorText : supportingText}
       >
-        {selectedOption?.color && (
-          <span
-            aria-hidden
-            style={{
-              width: '12px',
-              height: '12px',
-              borderRadius: '50%',
-              backgroundColor: selectedOption.color,
-              flexShrink: 0,
-            }}
-          />
-        )}
+        <button
+          type="button"
+          onClick={bukaPicker}
+          disabled={disabled}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={`${label}: ${selectedOption?.label ?? 'belum dipilih'}`}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            alignSelf: 'stretch',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            margin: '0 -12px 0 -16px',
+            padding: '8px 12px 8px 16px',
+            background: 'transparent',
+            border: 'none',
+            borderRadius: 'inherit',
+            color: 'inherit',
+            fontFamily: 'var(--md-ref-typeface-plain)',
+            textAlign: 'left',
+            cursor: disabled ? 'default' : 'pointer',
+            WebkitTapHighlightColor: 'transparent',
+          }}
+        >
+          {selectedOption?.color && (
+            <span
+              aria-hidden
+              style={{
+                width: '12px',
+                height: '12px',
+                borderRadius: '50%',
+                backgroundColor: selectedOption.color,
+                flexShrink: 0,
+              }}
+            />
+          )}
 
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span
-            style={{
-              display: 'block',
-              fontSize: '12px',
-              lineHeight: '16px',
-              marginBottom: '2px',
-              color: error
-                ? 'var(--md-sys-color-error)'
-                : open
-                ? 'var(--md-sys-color-primary)'
-                : 'var(--md-sys-color-on-surface-variant)',
-            }}
-          >
-            {label}
-            {required && ' *'}
-          </span>
-          <span
-            style={{
-              display: 'block',
-              fontSize: 'var(--md-sys-typescale-body-large-size, 16px)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              color: selectedOption
-                ? 'var(--md-sys-color-on-surface)'
-                : 'var(--md-sys-color-on-surface-variant)',
-            }}
-          >
-            {selectedOption?.label ?? 'Pilih…'}
-          </span>
-          {selectedOption?.supportingText && (
+          <span style={{ flex: 1, minWidth: 0 }}>
             <span
               style={{
                 display: 'block',
-                fontSize: '12px',
-                color: 'var(--md-sys-color-on-surface-variant)',
+                fontSize: 'var(--md-sys-typescale-body-large-size, 16px)',
+                lineHeight: '24px',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
-                marginTop: '2px',
+                color: selectedOption
+                  ? 'var(--md-sys-color-on-surface)'
+                  : 'var(--md-sys-color-on-surface-variant)',
               }}
             >
-              {selectedOption.supportingText}
+              {selectedOption?.label ?? 'Pilih…'}
             </span>
-          )}
-        </span>
+            {selectedOption?.supportingText && (
+              <span
+                style={{
+                  display: 'block',
+                  fontSize: '12px',
+                  lineHeight: '16px',
+                  color: 'var(--md-sys-color-on-surface-variant)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {selectedOption.supportingText}
+              </span>
+            )}
+          </span>
 
-        <Icon
-          name="arrow_drop_down"
-          size="24px"
-          color="var(--md-sys-color-on-surface-variant)"
-          style={{
-            transform: open ? 'rotate(180deg)' : 'none',
-            transition: 'transform 150ms ease',
-            flexShrink: 0,
-          }}
-        />
-      </button>
-
-      {(errorText && error) || supportingText ? (
-        <div
-          style={{
-            fontSize: '12px',
-            padding: '4px 16px 0',
-            color: error ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-on-surface-variant)',
-          }}
-        >
-          {error && errorText ? errorText : supportingText}
-        </div>
-      ) : null}
+          <Icon
+            name="arrow_drop_down"
+            size="24px"
+            color="var(--md-sys-color-on-surface-variant)"
+            style={{
+              transform: open ? 'rotate(180deg)' : 'none',
+              transition: 'transform 150ms ease',
+              flexShrink: 0,
+            }}
+          />
+        </button>
+      </FieldFrame>
 
       {/* Picker bottom sheet */}
       <Drawer.Root open={open} onOpenChange={setOpen} noBodyStyles>

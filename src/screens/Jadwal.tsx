@@ -6,15 +6,11 @@ import {
   EmptyState,
   SkeletonCard,
   StatusPill,
-  TimeField,
   MetaRow,
   MetaItem,
   Card,
-  Button,
   SegmentedButton,
   Dialog,
-  TextField,
-  Select,
   useRegisterFab,
   showSnackbar,
 } from '../ui/index.js';
@@ -28,6 +24,13 @@ import {
   type SesiKelas,
 } from '../data/repo/index.js';
 import { parseWaktuKeMenit, apakahSesiBentrok } from '../features/jadwal/sesiHelpers.js';
+import { FormSesi } from '../features/jadwal/FormSesi.js';
+import {
+  MENIT_PER_SKS,
+  geserJam,
+  errorJamSesi,
+  type NilaiSesi,
+} from '../features/jadwal/formSesiHelpers.js';
 import { getNamaHari } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
 
@@ -48,33 +51,43 @@ export function Jadwal() {
   // State Dialog Tambah / Edit Sesi
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editSesiId, setEditSesiId] = useState<number | null>(null);
-  const [pilihanMatkulId, setPilihanMatkulId] = useState<string>('');
-  const [hariInput, setHariInput] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(hariIniIso);
-  const [jamMulai, setJamMulai] = useState('08:00');
-  const [jamSelesai, setJamSelesai] = useState('09:40');
-  const [ruang, setRuang] = useState('');
-  const [tipe, setTipe] = useState<'teori' | 'praktikum'>('teori');
+  const [nilaiSesi, setNilaiSesi] = useState<NilaiSesi>({
+    matkulId: '',
+    hari: hariIniIso,
+    jamMulai: '08:00',
+    jamSelesai: '09:40',
+    ruang: '',
+    tipe: 'teori',
+  });
+  const [cobaSimpanSesi, setCobaSimpanSesi] = useState(false);
 
   const bukaDialog = (sesi?: SesiKelas) => {
     if (daftarMatkul.length === 0) return;
+    haptic('light');
+    setCobaSimpanSesi(false);
 
     if (sesi) {
       setEditSesiId(sesi.id ?? null);
-      setPilihanMatkulId(String(sesi.matkulId));
-      setHariInput(sesi.hari);
-      setJamMulai(sesi.jamMulai);
-      setJamSelesai(sesi.jamSelesai);
-      setRuang(sesi.ruang || '');
-      setTipe(sesi.tipe);
+      setNilaiSesi({
+        matkulId: String(sesi.matkulId),
+        hari: sesi.hari,
+        jamMulai: sesi.jamMulai,
+        jamSelesai: sesi.jamSelesai,
+        ruang: sesi.ruang || '',
+        tipe: sesi.tipe,
+      });
     } else {
       setEditSesiId(null);
-      const defaultMatkul = daftarMatkul[0];
-      setPilihanMatkulId(String(defaultMatkul.id));
-      setHariInput(hariTerpilih);
-      setJamMulai('08:00');
-      setJamSelesai('09:40');
-      setRuang(defaultMatkul.ruangDefault || '');
-      setTipe('teori');
+      const matkulAwal = daftarMatkul[0];
+      setNilaiSesi({
+        matkulId: String(matkulAwal.id),
+        hari: hariTerpilih,
+        jamMulai: '08:00',
+        // Durasi bawaan mengikuti SKS mata kuliah (1 SKS = 50 menit)
+        jamSelesai: geserJam('08:00', (matkulAwal.sks || 2) * MENIT_PER_SKS),
+        ruang: matkulAwal.ruangDefault || '',
+        tipe: 'teori',
+      });
     }
     setDialogOpen(true);
   };
@@ -105,33 +118,28 @@ export function Jadwal() {
   }, [daftarMatkul]);
 
   const simpanSesi = async () => {
-    const matkulIdNum = Number(pilihanMatkulId);
-    if (!matkulIdNum) {
-      showSnackbar({ message: 'Pilih mata kuliah terlebih dahulu' });
+    const matkulIdNum = Number(nilaiSesi.matkulId);
+    if (!matkulIdNum || errorJamSesi(nilaiSesi)) {
+      haptic('error');
+      setCobaSimpanSesi(true);
       return;
     }
 
     haptic('success');
+    const data = {
+      matkulId: matkulIdNum,
+      hari: nilaiSesi.hari,
+      jamMulai: nilaiSesi.jamMulai,
+      jamSelesai: nilaiSesi.jamSelesai,
+      ruang: nilaiSesi.ruang.trim() || undefined,
+      tipe: nilaiSesi.tipe,
+    };
 
     if (editSesiId) {
-      await ubahSesi(editSesiId, {
-        matkulId: matkulIdNum,
-        hari: hariInput,
-        jamMulai,
-        jamSelesai,
-        ruang: ruang.trim() || undefined,
-        tipe,
-      });
+      await ubahSesi(editSesiId, data);
       showSnackbar({ message: 'Perubahan sesi disimpan' });
     } else {
-      await tambahSesi({
-        matkulId: matkulIdNum,
-        hari: hariInput,
-        jamMulai,
-        jamSelesai,
-        ruang: ruang.trim() || undefined,
-        tipe,
-      });
+      await tambahSesi(data);
       showSnackbar({ message: 'Sesi kuliah ditambahkan' });
     }
     setDialogOpen(false);
@@ -331,10 +339,7 @@ export function Jadwal() {
               action={{
                 label: 'Tambah Sesi Hari Ini',
                 icon: 'add',
-                onClick: () => {
-                  setHariInput(hariTerpilih);
-                  bukaDialog();
-                },
+                onClick: () => bukaDialog(),
               }}
             />
           ) : (
@@ -504,110 +509,21 @@ export function Jadwal() {
       <Dialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        headline={editSesiId ? 'Ubah Sesi Kuliah' : 'Tambah Sesi Kuliah Baru'}
+        headline={editSesiId ? 'Ubah Sesi Kuliah' : 'Tambah Sesi Kuliah'}
+        subtitle={editSesiId ? 'Perbarui hari, jam, atau ruangnya.' : 'Sesi ini berulang setiap minggu.'}
         icon="schedule"
-        actions={
-          <div
-            style={{
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-            }}
-          >
-            {editSesiId ? (
-              <Button
-                variant="text"
-                icon="delete"
-                onClick={handleHapusSesi}
-                style={{ color: 'var(--md-sys-color-error)' }}
-              >
-                Hapus
-              </Button>
-            ) : <div />}
-
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <Button
-                variant="outlined"
-                onClick={() => setDialogOpen(false)}
-              >
-                Batal
-              </Button>
-              <Button
-                variant="filled"
-                icon="check"
-                onClick={simpanSesi}
-              >
-                Simpan
-              </Button>
-            </div>
-          </div>
-        }
+        dangerAction={editSesiId ? { label: 'Hapus sesi', onClick: handleHapusSesi } : undefined}
+        primaryAction={{ label: 'Simpan', icon: 'check', onClick: simpanSesi }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingTop: '4px' }}>
-          {/* Pilihan Mata Kuliah */}
-          <Select
-            label="Mata Kuliah"
-            value={pilihanMatkulId}
-            onChange={setPilihanMatkulId}
-            options={daftarMatkul.map((m) => ({
-              value: String(m.id),
-              label: m.nama,
-              supportingText: m.kode ? `${m.kode} · ${m.sks} SKS` : undefined,
-              color: m.warna,
-            }))}
-          />
-
-          {/* Pilihan Hari */}
-          <Select
-            label="Hari Pertemuan"
-            value={String(hariInput)}
-            onChange={(v) => setHariInput(Number(v) as any)}
-            options={[
-              { value: '1', label: 'Senin' },
-              { value: '2', label: 'Selasa' },
-              { value: '3', label: 'Rabu' },
-              { value: '4', label: 'Kamis' },
-              { value: '5', label: 'Jumat' },
-              { value: '6', label: 'Sabtu' },
-              { value: '7', label: 'Minggu' },
-            ]}
-          />
-
-          {/* Input Jam dengan TimeField M3 */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <TimeField
-              label="Jam Mulai"
-              value={jamMulai}
-              onChange={setJamMulai}
-            />
-            <TimeField
-              label="Jam Selesai"
-              value={jamSelesai}
-              onChange={setJamSelesai}
-            />
-          </div>
-
-          {/* Input Ruang & Tipe */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <TextField
-              label="Ruang Kuliah"
-              value={ruang}
-              onChange={setRuang}
-              placeholder="Contoh: R.304"
-            />
-            <Select
-              label="Tipe Sesi"
-              value={tipe}
-              onChange={(v) => setTipe(v as 'teori' | 'praktikum')}
-              options={[
-                { value: 'teori', label: 'Teori' },
-                { value: 'praktikum', label: 'Praktikum' },
-              ]}
-            />
-          </div>
-        </div>
+        <FormSesi
+          nilai={nilaiSesi}
+          onChange={setNilaiSesi}
+          pilihanMatkul={daftarMatkul}
+          semuaSesi={daftarSesi}
+          abaikanSesiId={editSesiId}
+          namaMatkul={(id) => daftarMatkul.find((m) => m.id === id)?.nama ?? 'mata kuliah lain'}
+          tampilkanError={cobaSimpanSesi}
+        />
       </Dialog>
     </Screen>
   );

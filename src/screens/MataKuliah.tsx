@@ -2,8 +2,6 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Card,
-  Button,
-  TextField,
   Dialog,
   Icon,
   Select,
@@ -33,6 +31,8 @@ import {
   type MataKuliah as MataKuliahType,
 } from '../data/repo/index.js';
 import { DAFTAR_WARNA_MATKUL, dapatkanWarnaMatkulDefault } from '../lib/warna.js';
+import { FormMataKuliah } from '../features/matkul/FormMataKuliah.js';
+import { nilaiMatkulBaru, type NilaiMatkul } from '../features/matkul/nilaiMatkul.js';
 import { apakahTerlambat } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
 
@@ -75,13 +75,9 @@ export function MataKuliah() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pilihanSemesterId, setPilihanSemesterId] = useState<number | null>(null);
-  const [nama, setNama] = useState('');
-  const [namaError, setNamaError] = useState('');
-  const [kode, setKode] = useState('');
-  const [sks, setSks] = useState('3');
-  const [dosen, setDosen] = useState('');
-  const [ruangDefault, setRuangDefault] = useState('');
-  const [warnaPilihan, setWarnaPilihan] = useState(DAFTAR_WARNA_MATKUL[0]);
+  const [nilaiMatkul, setNilaiMatkul] = useState<NilaiMatkul>(() => nilaiMatkulBaru(DAFTAR_WARNA_MATKUL[0]));
+  const [cobaSimpan, setCobaSimpan] = useState(false);
+  const errorNama = cobaSimpan && !nilaiMatkul.nama.trim() ? 'Nama mata kuliah wajib diisi' : undefined;
 
   // Hitung total SKS semester terpilih
   const totalSks = useMemo(
@@ -92,13 +88,8 @@ export function MataKuliah() {
   const bukaDialogTambah = () => {
     haptic('light');
     const defaultColor = dapatkanWarnaMatkulDefault(daftarMatkul.length);
-    setNama('');
-    setNamaError('');
-    setKode('');
-    setSks('3');
-    setDosen('');
-    setRuangDefault('');
-    setWarnaPilihan(defaultColor);
+    setNilaiMatkul(nilaiMatkulBaru(defaultColor));
+    setCobaSimpan(false);
     setPilihanSemesterId(targetSemester?.id || null);
     setDialogOpen(true);
   };
@@ -117,11 +108,10 @@ export function MataKuliah() {
   }, []);
 
   const simpanMatkul = async () => {
-    const namaBersih = nama.trim();
+    const namaBersih = nilaiMatkul.nama.trim();
     if (!namaBersih) {
-      setNamaError('Nama mata kuliah wajib diisi');
+      setCobaSimpan(true);
       haptic('error');
-      showSnackbar({ message: 'Harap isi nama mata kuliah terlebih dahulu' });
       return;
     }
 
@@ -147,11 +137,11 @@ export function MataKuliah() {
       await tambahMatkul({
         semesterId: semId,
         nama: namaBersih,
-        kode: kode.trim() || undefined,
-        sks: Number(sks) || 3,
-        dosen: dosen.trim() || undefined,
-        ruangDefault: ruangDefault.trim() || undefined,
-        warna: warnaPilihan,
+        kode: nilaiMatkul.kode.trim() || undefined,
+        sks: nilaiMatkul.sks,
+        dosen: nilaiMatkul.dosen.trim() || undefined,
+        ruangDefault: nilaiMatkul.ruangDefault.trim() || undefined,
+        warna: nilaiMatkul.warna,
       });
 
       haptic('success');
@@ -419,222 +409,29 @@ export function MataKuliah() {
       <Dialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        headline="Tambah Mata Kuliah Baru"
+        headline="Tambah Mata Kuliah"
+        subtitle="Cukup isi namanya, sisanya bisa menyusul."
         icon="school"
-        actions={
-          <div
-            style={{
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <Button
-              variant="outlined"
-              onClick={() => setDialogOpen(false)}
-              style={{
-                flex: 1,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-              }}
-            >
-              Batal
-            </Button>
-            <Button
-              variant="filled"
-              icon="check"
-              onClick={simpanMatkul}
-              style={{
-                flex: 1.3,
-                minHeight: '44px',
-                fontWeight: 700,
-                borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)',
-              }}
-            >
-              Simpan Mata Kuliah
-            </Button>
-          </div>
-        }
+        primaryAction={{ label: 'Simpan', icon: 'check', onClick: simpanMatkul }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '4px' }}>
-          {/* Section: Identitas Utama */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <TextField
-              label="Nama Mata Kuliah"
-              value={nama}
-              onChange={(val) => {
-                setNama(val);
-                if (val.trim()) setNamaError('');
-              }}
-              error={Boolean(namaError)}
-              errorText={namaError}
-              placeholder="Misal: Sistem Operasi / Basis Data"
-              required
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  simpanMatkul();
-                }
-              }}
-            />
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: '10px',
-                width: '100%',
-                boxSizing: 'border-box',
-              }}
-            >
-              <div style={{ minWidth: 0, width: '100%' }}>
-                <TextField
-                  label="Kode Mata Kuliah"
-                  value={kode}
-                  onChange={setKode}
-                  placeholder="IF202"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      simpanMatkul();
-                    }
-                  }}
-                />
-              </div>
-              <div style={{ minWidth: 0, width: '100%' }}>
-                <TextField
-                  label="Beban SKS"
-                  value={sks}
-                  onChange={setSks}
-                  type="number"
-                  placeholder="3"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      simpanMatkul();
-                    }
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Section: Dosen & Ruang */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <TextField
-              label="Dosen Pengampu (Opsional)"
-              value={dosen}
-              onChange={setDosen}
-              placeholder="Nama dosen pengampu"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  simpanMatkul();
-                }
-              }}
-            />
-
-            <TextField
-              label="Ruang Kelas Default (Opsional)"
-              value={ruangDefault}
-              onChange={setRuangDefault}
-              placeholder="Misal: Gedung C R.101"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  simpanMatkul();
-                }
-              }}
-            />
-          </div>
-
-          {/* Section: Semester (jika lebih dari 1) */}
-          {daftarSemester.length > 1 && (
-            <Select
-              label="Semester Target"
-              value={String(pilihanSemesterId || targetSemester?.id || '')}
-              onChange={(val) => setPilihanSemesterId(Number(val))}
-              options={daftarSemester.map((s) => ({
-                value: String(s.id),
-                label: s.aktif ? `${s.nama} (Aktif)` : s.nama,
-              }))}
-            />
-          )}
-
-          {/* Section: Pilihan Warna */}
-          <div
-            style={{
-              padding: '14px 16px',
-              backgroundColor: 'var(--md-sys-color-surface-container)',
-              borderRadius: 'var(--md-sys-shape-corner-medium, 16px)',
-              border: '1px solid var(--md-sys-color-outline-variant)',
-            }}
-          >
-            <div
-              style={{
-                fontSize: 'var(--md-sys-typescale-label-medium-size)',
-                fontWeight: 700,
-                color: 'var(--md-sys-color-on-surface)',
-                marginBottom: '10px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-              }}
-            >
-              <span
-                style={{
-                  display: 'inline-block',
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '50%',
-                  backgroundColor: warnaPilihan,
-                }}
+        <FormMataKuliah
+          nilai={nilaiMatkul}
+          onChange={setNilaiMatkul}
+          errorNama={errorNama}
+          tambahan={
+            daftarSemester.length > 1 ? (
+              <Select
+                label="Semester"
+                value={String(pilihanSemesterId || targetSemester?.id || '')}
+                onChange={(val) => setPilihanSemesterId(Number(val))}
+                options={daftarSemester.map((s) => ({
+                  value: String(s.id),
+                  label: s.aktif ? `${s.nama} (Aktif)` : s.nama,
+                }))}
               />
-              Warna Label Mata Kuliah
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-              {DAFTAR_WARNA_MATKUL.map((colorToken) => {
-                const isSelected = warnaPilihan === colorToken;
-                return (
-                  <button
-                    key={colorToken}
-                    type="button"
-                    aria-label={`Pilih warna ${colorToken}`}
-                    onClick={() => {
-                      haptic('selection');
-                      setWarnaPilihan(colorToken);
-                    }}
-                    style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
-                      backgroundColor: colorToken,
-                      border: isSelected
-                        ? '3px solid var(--md-sys-color-on-surface)'
-                        : '2px solid transparent',
-                      transform: isSelected ? 'scale(1.1)' : 'scale(1)',
-                      boxShadow: isSelected ? '0 2px 8px rgba(0,0,0,0.25)' : 'none',
-                      transition: 'all 150ms ease',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      outline: 'none',
-                    }}
-                  >
-                    {isSelected && (
-                      <Icon name="check" size="20px" color="#ffffff" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+            ) : undefined
+          }
+        />
       </Dialog>
     </Screen>
   );

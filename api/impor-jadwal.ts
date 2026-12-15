@@ -96,7 +96,87 @@ export interface OpsiHandler {
   apiKey: string | undefined;
   /** Untuk pengujian */
   fetchFn?: typeof fetch;
+  /** Batas waktu total semua percobaan (bawaan 50 dtk, di bawah maxDuration Vercel 60 dtk) */
   batasWaktuMs?: number;
+  /** Jeda sebelum mengirim permintaan cadangan bila belum ada jawaban (bawaan 12 dtk) */
+  jedaCadanganMs?: number;
+  /** Jumlah percobaan maksimal (bawaan 3) */
+  maksPercobaan?: number;
+}
+
+/**
+ * Deploy kadang gagal secara acak: permintaan yang sama bisa sukses dalam 8–15 dtk
+ * atau tergantung lalu dibalas 500 setelah 30–60 dtk (diuji Des 2026).
+ * Karena itu kirim permintaan cadangan: langsung bila percobaan gagal 5xx/429,
+ * atau setelah jeda bila belum ada jawaban. Jawaban sukses pertama dipakai, sisanya dibatalkan.
+ * Error pasti (4xx selain 429, mis. kunci salah) langsung dikembalikan tanpa diulang.
+ */
+export function kirimDenganCadangan(
+  kirim: (signal: AbortSignal) => Promise<Response>,
+  opsi: { batasMs: number; jedaMs: number; maks: number }
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const pengendali: AbortController[] = [];
+    let selesai = false;
+    let dimulai = 0;
+    let berjalan = 0;
+    let gagalTerakhir: Response | Error | null = null;
+    let tJeda: ReturnType<typeof setTimeout> | undefined;
+
+    /** `pemenang` tidak dibatalkan: isi jawabannya masih dibaca setelah ini */
+    const akhiri = (hasil: Response | Error, pemenang?: AbortController) => {
+      if (selesai) return;
+      selesai = true;
+      clearTimeout(tBatas);
+      clearTimeout(tJeda);
+      for (const c of pengendali) if (c !== pemenang) c.abort();
+      if (hasil instanceof Response) resolve(hasil);
+      else reject(hasil);
+    };
+
+    const lanjutSetelahGagal = () => {
+      if (selesai) return;
+      if (dimulai < opsi.maks) {
+        clearTimeout(tJeda);
+        mulai();
+      } else if (berjalan === 0) {
+        akhiri(gagalTerakhir ?? new Error('Semua percobaan gagal.'));
+      }
+    };
+
+    const mulai = () => {
+      if (selesai || dimulai >= opsi.maks) return;
+      dimulai++;
+      berjalan++;
+      const c = new AbortController();
+      pengendali.push(c);
+      kirim(c.signal).then(
+        (res) => {
+          berjalan--;
+          if (selesai) return;
+          const pasti = res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429);
+          if (pasti) return akhiri(res, c);
+          console.error('[impor-jadwal] percobaan', dimulai, 'gagal:', res.status);
+          gagalTerakhir = res;
+          lanjutSetelahGagal();
+        },
+        (err: unknown) => {
+          berjalan--;
+          if (selesai) return;
+          gagalTerakhir = err instanceof Error ? err : new Error(String(err));
+          lanjutSetelahGagal();
+        }
+      );
+      clearTimeout(tJeda);
+      tJeda = setTimeout(mulai, opsi.jedaMs);
+    };
+
+    const tBatas = setTimeout(
+      () => akhiri(new DOMException('Batas waktu habis', 'TimeoutError')),
+      opsi.batasMs
+    );
+    mulai();
+  });
 }
 
 export async function tanganiImporJadwal(request: Request, opsi: OpsiHandler): Promise<Response> {
@@ -128,29 +208,41 @@ export async function tanganiImporJadwal(request: Request, opsi: OpsiHandler): P
   }
 
   const fetchFn = opsi.fetchFn ?? fetch;
+  const badan = JSON.stringify({
+    model: MODEL_AI,
+    messages: [
+      { role: 'system', content: PROMPT_SISTEM },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Ubah jadwal kuliah di foto ini menjadi JSON sesuai format.' },
+          { type: 'image_url', image_url: { url: gambar } },
+        ],
+      },
+    ],
+    temperature: 0,
+    // Diuji langsung (Des 2026): 'low' + prompt system stabil ±8 dtk; 'none' + gambar sempat gagal 500.
+    reasoning_effort: 'low',
+    // max_tokens terbukti berhasil; max_completion_tokens (meski ada di dokumentasi) sempat dibalas 500.
+    max_tokens: 6000,
+  });
+
   let respon: Response;
   try {
-    respon = await fetchFn(DEPLOY_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${opsi.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: MODEL_AI,
-        messages: [
-          { role: 'system', content: PROMPT_SISTEM },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: 'Ubah jadwal kuliah di foto ini menjadi JSON sesuai format.' },
-              { type: 'image_url', image_url: { url: gambar } },
-            ],
-          },
-        ],
-        temperature: 0,
-        reasoning_effort: 'low',
-        max_completion_tokens: 6000,
-      }),
-      signal: AbortSignal.timeout(opsi.batasWaktuMs ?? 55_000),
-    });
+    respon = await kirimDenganCadangan(
+      (signal) =>
+        fetchFn(DEPLOY_URL, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${opsi.apiKey}`, 'Content-Type': 'application/json' },
+          body: badan,
+          signal,
+        }),
+      {
+        batasMs: opsi.batasWaktuMs ?? 50_000,
+        jedaMs: opsi.jedaCadanganMs ?? 12_000,
+        maks: opsi.maksPercobaan ?? 3,
+      }
+    );
   } catch (err) {
     const habisWaktu = err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError');
     return json(

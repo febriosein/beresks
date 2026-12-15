@@ -37,3 +37,15 @@ export function DaftarDosen({ dosen, ringkas = false, warna = 'var(--md-sys-colo
     </span>
   );
 }
+
+/** Satu baris: nama dosen pertama (dipotong bila panjang) + penanda "+n" yang selalu terlihat. */
+export function DosenSatuBaris({ dosen }: { dosen?: string | null }) {
+  const daftar = pisahDosen(dosen);
+  if (daftar.length === 0) return null;
+  return (
+    <span title={daftar.join('\n')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, maxWidth: '100%' }}>
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{daftar[0]}</span>
+      {daftar.length > 1 && <span style={{ flexShrink: 0, fontWeight: 700 }}>+{daftar.length - 1}</span>}
+    </span>
+  );
+}

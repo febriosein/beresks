@@ -1,6 +1,7 @@
 import { Icon } from '../../ui/index.js';
 import type { MataKuliah, SesiKelas } from '../../data/db.js';
-import { ringkasDosen } from '../../lib/dosen.js';
+import { pisahDosen } from '../../lib/dosen.js';
+import { DosenSatuBaris } from '../matkul/DaftarDosen.js';
 
 export type StatusSesi = 'berlangsung' | 'selesai' | 'mendatang';
 
@@ -22,7 +23,7 @@ interface BarisSesiProps {
 /** Satu sesi kuliah: kolom jam, garis warna matkul, nama, dan info ringkas. */
 export function BarisSesi({ sesi, matkul, onClick, status, progres, bentrok, denganDosen = true, labelHari }: BarisSesiProps) {
   const berlangsung = status === 'berlangsung';
-  const dosen = denganDosen ? ringkasDosen(matkul?.dosen) : undefined;
+  const dosen = denganDosen && pisahDosen(matkul?.dosen).length > 0 ? matkul?.dosen : undefined;
   // Ruang sesi; bila kosong pakai ruang bawaan mata kuliah
   const ruang = sesi.ruang || matkul?.ruangDefault;
   const praktikum = sesi.tipe === 'praktikum';
@@ -139,7 +140,7 @@ export function BarisSesi({ sesi, matkul, onClick, status, progres, bentrok, den
             style={{ display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0, color: warnaSekunder }}
           >
             <Icon name="person" size="14px" style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dosen}</span>
+            <DosenSatuBaris dosen={dosen} />
           </span>
         )}
 

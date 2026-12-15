@@ -15,12 +15,17 @@ interface BarisSesiProps {
   bentrok?: boolean;
   /** Tampilkan dosen (satu baris ringkas) */
   denganDosen?: boolean;
+  /** Label hari di atas jam, mis. "Sel" (untuk daftar jadwal mingguan satu matkul) */
+  labelHari?: string;
 }
 
 /** Satu sesi kuliah: kolom jam, garis warna matkul, nama, dan info ringkas. */
-export function BarisSesi({ sesi, matkul, onClick, status, progres, bentrok, denganDosen = true }: BarisSesiProps) {
+export function BarisSesi({ sesi, matkul, onClick, status, progres, bentrok, denganDosen = true, labelHari }: BarisSesiProps) {
   const berlangsung = status === 'berlangsung';
   const dosen = denganDosen ? ringkasDosen(matkul?.dosen) : undefined;
+  // Ruang sesi; bila kosong pakai ruang bawaan mata kuliah
+  const ruang = sesi.ruang || matkul?.ruangDefault;
+  const praktikum = sesi.tipe === 'praktikum';
   const warnaSekunder = berlangsung ? 'inherit' : 'var(--md-sys-color-on-surface-variant)';
 
   return (
@@ -28,7 +33,7 @@ export function BarisSesi({ sesi, matkul, onClick, status, progres, bentrok, den
       type="button"
       onClick={onClick}
       className="m3-card m3-card--interactive"
-      aria-label={`${matkul?.nama ?? 'Mata kuliah'}, ${sesi.jamMulai} sampai ${sesi.jamSelesai}${sesi.ruang ? `, ${sesi.ruang}` : ''}${berlangsung ? ', sedang berlangsung' : ''}${bentrok ? ', bentrok jadwal' : ''}`}
+      aria-label={`${matkul?.nama ?? 'Mata kuliah'}, ${labelHari ? `${labelHari} ` : ''}${sesi.jamMulai} sampai ${sesi.jamSelesai}, ${praktikum ? 'praktikum' : 'teori'}${ruang ? `, ${ruang}` : ''}${matkul?.sks ? `, ${matkul.sks} SKS` : ''}${berlangsung ? ', sedang berlangsung' : ''}${bentrok ? ', bentrok jadwal' : ''}`}
       style={{
         position: 'relative',
         overflow: 'hidden',
@@ -47,8 +52,16 @@ export function BarisSesi({ sesi, matkul, onClick, status, progres, bentrok, den
         cursor: onClick ? 'pointer' : 'default',
       }}
     >
-      {/* Jam */}
+      {/* Jam (dan hari bila diminta) */}
       <span style={{ width: '44px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '2px', paddingTop: '1px' }}>
+        {labelHari && (
+          <span
+            className="typescale-label-small"
+            style={{ fontWeight: 800, color: berlangsung ? 'inherit' : 'var(--md-sys-color-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}
+          >
+            {labelHari}
+          </span>
+        )}
         <span className="typescale-title-small tabular" style={{ fontWeight: 700 }}>
           {sesi.jamMulai}
         </span>
@@ -85,29 +98,48 @@ export function BarisSesi({ sesi, matkul, onClick, status, progres, bentrok, den
           {matkul?.nama ?? 'Mata kuliah'}
         </span>
 
-        {(sesi.ruang || sesi.tipe === 'praktikum' || dosen) && (
+        {/* Ruang · SKS · Teori/Praktikum */}
+        <span
+          className="typescale-body-small"
+          style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', color: warnaSekunder }}
+        >
+          {ruang && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Icon name="meeting_room" size="14px" />
+              {ruang}
+            </span>
+          )}
+          {matkul?.sks ? <span className="tabular">{matkul.sks} SKS</span> : null}
+          <span
+            className="typescale-label-small"
+            style={{
+              padding: '1px 8px',
+              borderRadius: '9999px',
+              fontWeight: 700,
+              backgroundColor: berlangsung
+                ? 'color-mix(in srgb, currentColor 12%, transparent)'
+                : praktikum
+                ? 'var(--md-sys-color-tertiary-container)'
+                : 'var(--md-sys-color-surface-container-highest)',
+              color: berlangsung
+                ? 'inherit'
+                : praktikum
+                ? 'var(--md-sys-color-on-tertiary-container)'
+                : 'var(--md-sys-color-on-surface-variant)',
+            }}
+          >
+            {praktikum ? 'Praktikum' : 'Teori'}
+          </span>
+        </span>
+
+        {/* Dosen */}
+        {dosen && (
           <span
             className="typescale-body-small"
-            style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 12px', color: warnaSekunder }}
+            style={{ display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0, color: warnaSekunder }}
           >
-            {sesi.ruang && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <Icon name="meeting_room" size="14px" />
-                {sesi.ruang}
-              </span>
-            )}
-            {sesi.tipe === 'praktikum' && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
-                <Icon name="bolt" size="14px" />
-                Praktikum
-              </span>
-            )}
-            {dosen && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, maxWidth: '100%' }}>
-                <Icon name="person" size="14px" style={{ flexShrink: 0 }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dosen}</span>
-              </span>
-            )}
+            <Icon name="person" size="14px" style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dosen}</span>
           </span>
         )}
 

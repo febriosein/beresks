@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { getISODay, format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
-import { Screen, Section, SkeletonCard, Button, IconButton, Icon } from '../ui/index.js';
+import { Screen, Section, SkeletonCard, Button, IconButton, Icon, BarisKosong } from '../ui/index.js';
 import {
   useDaftarMatkul,
   useSemesterAktif,
@@ -87,27 +87,6 @@ function TileRingkasan({
         {keterangan}
       </span>
     </button>
-  );
-}
-
-/** Baris kosong yang ringkas (pengganti kartu kosong besar). */
-function BarisKosong({ icon, children }: { icon: string; children: ReactNode }) {
-  return (
-    <div
-      className="typescale-body-medium"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '12px',
-        padding: '14px 16px',
-        borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
-        border: '1px dashed var(--md-sys-color-outline-variant)',
-        color: 'var(--md-sys-color-on-surface-variant)',
-      }}
-    >
-      <Icon name={icon} size="22px" color="var(--md-sys-color-primary)" />
-      <span>{children}</span>
-    </div>
   );
 }
 

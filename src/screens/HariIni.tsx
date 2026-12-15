@@ -29,37 +29,37 @@ function sapaan(jam: number): string {
   return 'Selamat malam';
 }
 
-/** Ringkasan kecil satu baris yang bisa diketuk. */
-function ChipRingkasan({
+/** Satu bagian bilah ringkasan (kelas / tugas) yang bisa diketuk. */
+function BagianRingkasan({
   icon,
-  children,
   label,
   onClick,
+  children,
 }: {
   icon: string;
-  children: ReactNode;
   label: string;
   onClick: () => void;
+  children: ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="m3-card m3-card--interactive"
+      className="m3-card--interactive"
       style={{
+        flex: 1,
+        minWidth: 0,
         display: 'flex',
         alignItems: 'center',
+        justifyContent: 'center',
         gap: '8px',
-        minWidth: 0,
-        minHeight: '44px',
-        padding: '8px 12px',
+        minHeight: '48px',
+        padding: '10px 12px',
         border: 'none',
-        borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
-        backgroundColor: 'var(--md-sys-color-surface-container-low)',
+        background: 'transparent',
         color: 'var(--md-sys-color-on-surface)',
         fontFamily: 'var(--md-ref-typeface-plain)',
-        textAlign: 'left',
         cursor: 'pointer',
       }}
     >
@@ -201,30 +201,49 @@ export function HariIni() {
           {/* Kelas berjalan / berikutnya + ringkasan kecil di bawahnya */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {fokus}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
-              <ChipRingkasan
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'stretch',
+                borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
+                backgroundColor: 'var(--md-sys-color-surface-container-low)',
+                overflow: 'hidden',
+              }}
+            >
+              <BagianRingkasan
                 icon="event"
                 label={`${sesiHariIni.length} kelas hari ini, ${sisaKelas} belum dimulai. Buka jadwal.`}
                 onClick={() => pergi('/jadwal')}
               >
-                <strong className="tabular">{sesiHariIni.length}</strong> kelas
-                <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                  {' · '}
-                  {sesiHariIni.length === 0 ? 'libur' : sisaKelas > 0 ? `${sisaKelas} lagi` : 'selesai'}
-                </span>
-              </ChipRingkasan>
-              <ChipRingkasan
+                {sesiHariIni.length === 0 ? (
+                  'Tidak ada kelas'
+                ) : sisaKelas > 0 ? (
+                  <>
+                    <strong className="tabular">{sisaKelas}</strong> kelas lagi
+                  </>
+                ) : (
+                  'Kelas selesai'
+                )}
+              </BagianRingkasan>
+              <span aria-hidden="true" style={{ width: '1px', margin: '12px 0', backgroundColor: 'var(--md-sys-color-outline-variant)' }} />
+              <BagianRingkasan
                 icon="assignment"
                 label={`${tugasAktif.length} tugas aktif, ${jumlahTerlambat} terlambat. Buka daftar tugas.`}
                 onClick={() => pergi('/tugas')}
               >
-                <strong className="tabular">{tugasAktif.length}</strong> tugas
-                {jumlahTerlambat > 0 ? (
-                  <span style={{ color: 'var(--md-sys-color-error)', fontWeight: 700 }}> · {jumlahTerlambat} telat</span>
+                {tugasAktif.length === 0 ? (
+                  'Tidak ada tugas'
+                ) : jumlahTerlambat > 0 ? (
+                  <>
+                    <strong className="tabular">{tugasAktif.length}</strong> tugas
+                    <span style={{ color: 'var(--md-sys-color-error)', fontWeight: 700 }}> · {jumlahTerlambat} telat</span>
+                  </>
                 ) : (
-                  <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}> · aktif</span>
+                  <>
+                    <strong className="tabular">{tugasAktif.length}</strong> tugas aktif
+                  </>
                 )}
-              </ChipRingkasan>
+              </BagianRingkasan>
             </div>
           </div>
 

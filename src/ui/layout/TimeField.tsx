@@ -36,6 +36,7 @@ export function TimeField({
         flexDirection: 'column',
         gap: '4px',
         width: '100%',
+        minWidth: 0,
         ...style,
       }}
     >
@@ -63,6 +64,7 @@ export function TimeField({
           minHeight: '48px',
           padding: '0 12px',
           boxSizing: 'border-box',
+          minWidth: 0,
         }}
       >
         {icon && (
@@ -93,6 +95,7 @@ export function TimeField({
             outline: 'none',
             minHeight: '44px',
             width: '100%',
+            minWidth: 0,
           }}
         />
       </div>
@@ -134,6 +137,7 @@ export function DateField({
         flexDirection: 'column',
         gap: '4px',
         width: '100%',
+        minWidth: 0,
         ...style,
       }}
     >
@@ -161,6 +165,7 @@ export function DateField({
           minHeight: '48px',
           padding: '0 12px',
           boxSizing: 'border-box',
+          minWidth: 0,
         }}
       >
         {icon && (
@@ -191,6 +196,7 @@ export function DateField({
             outline: 'none',
             minHeight: '44px',
             width: '100%',
+            minWidth: 0,
           }}
         />
       </div>

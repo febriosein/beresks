@@ -1,10 +1,9 @@
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Button,
   TextField,
-  Card,
-  Icon,
   Select,
   SegmentedButton,
   useRegisterFab,
@@ -12,7 +11,6 @@ import {
 import { DateField, TimeField } from '../ui/layout/index.js';
 import { tambahSemester, tambahMatkul, tambahSesi } from '../data/repo/index.js';
 import { dapatkanWarnaMatkulDefault } from '../lib/warna.js';
-import { format, addMonths } from 'date-fns';
 import { haptic } from '../lib/haptic.js';
 
 export function Onboarding() {
@@ -20,11 +18,25 @@ export function Onboarding() {
   useRegisterFab({ hide: true, label: '', icon: '', onClick: () => {} });
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
 
-  // Data Semester
-  const [sekarang] = useState(() => new Date());
-  const [namaSemester, setNamaSemester] = useState('Semester 3 (2026/2027)');
-  const [tglMulai, setTglMulai] = useState(() => format(sekarang, 'yyyy-MM-dd'));
-  const [tglSelesai, setTglSelesai] = useState(() => format(addMonths(sekarang, 6), 'yyyy-MM-dd'));
+  // Data Semester (dikosongkan agar diisi sendiri oleh pengguna)
+  const [namaSemester, setNamaSemester] = useState('');
+  const [tglMulai, setTglMulai] = useState('');
+  const [tglSelesai, setTglSelesai] = useState('');
+  const [cobaLanjutSemester, setCobaLanjutSemester] = useState(false);
+
+  const namaSemesterKosong = !namaSemester.trim();
+  // Format yyyy-MM-dd bisa dibandingkan langsung sebagai string
+  const urutanTanggalSalah = tglMulai !== '' && tglSelesai !== '' && tglSelesai <= tglMulai;
+  const semesterValid = !namaSemesterKosong && tglMulai !== '' && tglSelesai !== '' && !urutanTanggalSalah;
+
+  const errorNamaSemester =
+    cobaLanjutSemester && namaSemesterKosong ? 'Nama semester wajib diisi' : undefined;
+  const errorTglMulai = cobaLanjutSemester && !tglMulai ? 'Wajib diisi' : undefined;
+  const errorTglSelesai = urutanTanggalSalah
+    ? 'Harus setelah tanggal mulai'
+    : cobaLanjutSemester && !tglSelesai
+    ? 'Wajib diisi'
+    : undefined;
 
   // Data Matkul
   const [namaMatkul, setNamaMatkul] = useState('');
@@ -85,6 +97,15 @@ export function Onboarding() {
     setStep(next);
   };
 
+  const lanjutDariSemester = () => {
+    if (!semesterValid) {
+      haptic('error');
+      setCobaLanjutSemester(true);
+      return;
+    }
+    gantiStep(2);
+  };
+
   return (
     <div
       style={{
@@ -93,6 +114,7 @@ export function Onboarding() {
         minHeight: '100dvh',
         backgroundColor: 'var(--md-sys-color-surface)',
         color: 'var(--md-sys-color-on-surface)',
+        width: '100%',
         maxWidth: '560px',
         margin: '0 auto',
         justifyContent: 'space-between',
@@ -106,42 +128,34 @@ export function Onboarding() {
         }}
       >
         {step > 0 && (
-          <div style={{ marginBottom: '16px' }}>
-            {/* Step Progress Dots */}
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              {[1, 2, 3].map((s) => {
-                const isActive = step === s;
-                const isPassed = step > s;
-                return (
-                  <div
-                    key={s}
-                    style={{
-                      flex: 1,
-                      height: '4px',
-                      borderRadius: '9999px',
-                      backgroundColor: isPassed
-                        ? 'var(--md-sys-color-primary)'
-                        : isActive
+          <div style={{ marginBottom: '24px' }}>
+            {/* Progress langkah */}
+            <div
+              role="progressbar"
+              aria-label="Langkah pengaturan awal"
+              aria-valuemin={1}
+              aria-valuemax={3}
+              aria-valuenow={step}
+              style={{ display: 'flex', gap: '6px', alignItems: 'center' }}
+            >
+              {[1, 2, 3].map((s) => (
+                <div
+                  key={s}
+                  style={{
+                    flex: 1,
+                    height: '4px',
+                    borderRadius: '9999px',
+                    backgroundColor:
+                      step >= s
                         ? 'var(--md-sys-color-primary)'
                         : 'var(--md-sys-color-surface-container-highest)',
-                      transition: 'background-color 200ms ease',
-                    }}
-                  />
-                );
-              })}
+                    transition: 'background-color 200ms ease',
+                  }}
+                />
+              ))}
             </div>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                marginTop: '6px',
-                color: 'var(--md-sys-color-on-surface-variant)',
-                fontSize: 'var(--md-sys-typescale-label-small-size)',
-                fontWeight: 600,
-              }}
-            >
-              <span>Langkah {step} dari 3</span>
-              {step >= 2 && (
+            {step >= 2 && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
                 <button
                   type="button"
                   onClick={handleSelesai}
@@ -152,19 +166,19 @@ export function Onboarding() {
                     color: 'var(--md-sys-color-primary)',
                     cursor: 'pointer',
                     fontWeight: 700,
-                    fontSize: 'var(--md-sys-typescale-label-small-size)',
+                    fontSize: 'var(--md-sys-typescale-label-medium-size)',
                   }}
                 >
                   Lewati langkah ini
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Main Body */}
-      <div style={{ padding: '0 20px', flex: 1 }}>
+      <div style={{ padding: '0 20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
         {/* Step 0: Sambutan */}
         {step === 0 && (
           <div
@@ -173,70 +187,56 @@ export function Onboarding() {
               flexDirection: 'column',
               alignItems: 'center',
               textAlign: 'center',
-              marginTop: '32px',
-              gap: '20px',
+              gap: '12px',
+              margin: 'auto 0',
+              padding: '32px 0',
             }}
           >
-            <div
+            <img
+              src="/logo.png"
+              alt="Logo BereSKS"
+              width={88}
+              height={88}
               style={{
-                width: '96px',
-                height: '96px',
                 borderRadius: 'var(--md-sys-shape-corner-extra-large, 28px)',
                 backgroundColor: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
-                overflow: 'hidden',
                 padding: '8px',
+                boxSizing: 'border-box',
+                objectFit: 'contain',
+                marginBottom: '12px',
               }}
-            >
-              <img
-                src="/logo.png"
-                alt="Logo BereSKS"
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              />
-            </div>
+            />
 
-            <h1 className="typescale-headline-medium" style={{ margin: 0, fontWeight: 800 }}>
-              Selamat Datang di BereSKS
+            <h1
+              className="typescale-headline-medium"
+              style={{ margin: 0, fontWeight: 800, textWrap: 'balance' }}
+            >
+              Selamat datang di BereSKS
             </h1>
 
             <p
               className="typescale-body-large"
-              style={{ color: 'var(--md-sys-color-on-surface-variant)', maxWidth: '420px', margin: 0 }}
+              style={{
+                color: 'var(--md-sys-color-on-surface-variant)',
+                maxWidth: '320px',
+                margin: 0,
+                textWrap: 'balance',
+              }}
             >
-              Jadwal kuliah & pencatat tugas mahasiswa yang tenang, cepat, dan 100% offline-first.
+              Jadwal kuliah dan tugasmu, rapi di satu tempat.
             </p>
-
-            <Card variant="filled" style={{ width: '100%', marginTop: '16px', textAlign: 'left', padding: '16px 20px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Icon name="bolt" color="var(--md-sys-color-primary)" />
-                  <span className="typescale-body-medium">Catat tugas baru kilat dalam ≤ 5 detik</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Icon name="wifi_off" color="var(--md-sys-color-primary)" />
-                  <span className="typescale-body-medium">100% offline, tanpa akun & tanpa iklan</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Icon name="palette" color="var(--md-sys-color-primary)" />
-                  <span className="typescale-body-medium">Desain Material 3 tenang dan adaptif</span>
-                </div>
-              </div>
-            </Card>
           </div>
         )}
 
         {/* Step 1: Semester */}
         {step === 1 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginTop: '12px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             <div>
               <h2 className="typescale-headline-small" style={{ margin: '0 0 6px 0', fontWeight: 800 }}>
-                Atur Semester Aktif
+                Semester aktif
               </h2>
               <p className="typescale-body-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)', margin: 0 }}>
-                Mata kuliah dan jadwalmu akan dikelompokkan ke dalam semester ini.
+                Isi nama dan periode semester yang sedang berjalan.
               </p>
             </div>
 
@@ -244,21 +244,36 @@ export function Onboarding() {
               label="Nama Semester"
               value={namaSemester}
               onChange={setNamaSemester}
-              placeholder="Contoh: Semester 3"
+              placeholder="Contoh: Semester 3 (2026/2027)"
+              error={!!errorNamaSemester}
+              errorText={errorNamaSemester}
               required
               autoFocus
             />
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            {/* 2 kolom bila cukup lebar, otomatis bertumpuk di layar sempit */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
+                gap: '16px 12px',
+              }}
+            >
               <DateField
                 label="Tanggal Mulai"
                 value={tglMulai}
                 onChange={setTglMulai}
+                icon=""
+                error={errorTglMulai}
+                required
               />
               <DateField
                 label="Tanggal Selesai"
                 value={tglSelesai}
                 onChange={setTglSelesai}
+                icon=""
+                error={errorTglSelesai}
+                required
               />
             </div>
           </div>
@@ -394,13 +409,13 @@ export function Onboarding() {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: '12px',
           padding: '16px 20px calc(24px + env(safe-area-inset-bottom, 0px)) 20px',
-          borderTop: '1px solid var(--md-sys-color-outline-variant)',
           backgroundColor: 'var(--md-sys-color-surface)',
           marginTop: '24px',
         }}
       >
-        {step > 0 ? (
+        {step > 0 && (
           <Button
             variant="text"
             icon="arrow_back"
@@ -408,18 +423,15 @@ export function Onboarding() {
           >
             Kembali
           </Button>
-        ) : (
-          <div />
         )}
 
         {step === 0 && (
           <Button
             variant="filled"
-            trailingIcon="arrow_forward"
             onClick={() => gantiStep(1)}
-            style={{ fontWeight: 700 }}
+            style={{ width: '100%', '--md-filled-button-container-height': '52px' } as CSSProperties}
           >
-            Mulai Sekarang
+            Mulai
           </Button>
         )}
 
@@ -427,8 +439,7 @@ export function Onboarding() {
           <Button
             variant="filled"
             trailingIcon="arrow_forward"
-            disabled={!namaSemester.trim()}
-            onClick={() => gantiStep(2)}
+            onClick={lanjutDariSemester}
             style={{ fontWeight: 700 }}
           >
             Lanjut

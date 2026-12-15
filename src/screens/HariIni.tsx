@@ -14,12 +14,12 @@ import {
 } from '../data/repo/index.js';
 import { parseWaktuKeMenit, cariSesiAktifHariIni, cariSesiBerikutnya } from '../features/jadwal/sesiHelpers.js';
 import { BarisSesi, type StatusSesi } from '../features/jadwal/BarisSesi.js';
+import { KartuFokusKelas } from '../features/jadwal/KartuFokusKelas.js';
 import { KartuTugas } from '../features/tugas/KartuTugas.js';
-import { DaftarDosen } from '../features/matkul/DaftarDosen.js';
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
 import { useTugasDetailStore } from '../features/tugas/useTugasDetailStore.js';
 import { toggleSelesaiTugas, hapusTugasDenganUrungkan } from '../features/tugas/aksiTugas.js';
-import { formatHitungMundur, getNamaHari, apakahTerlambat } from '../lib/tanggal.js';
+import { apakahTerlambat } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
 
 function sapaan(jam: number): string {
@@ -29,62 +29,43 @@ function sapaan(jam: number): string {
   return 'Selamat malam';
 }
 
-/** Kotak ringkasan angka yang bisa diketuk. */
-function TileRingkasan({
+/** Ringkasan kecil satu baris yang bisa diketuk. */
+function ChipRingkasan({
   icon,
-  angka,
+  children,
   label,
-  keterangan,
-  bahaya,
   onClick,
 }: {
   icon: string;
-  angka: number;
+  children: ReactNode;
   label: string;
-  keterangan: string;
-  bahaya?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-label={label}
       className="m3-card m3-card--interactive"
       style={{
         display: 'flex',
-        flexDirection: 'column',
-        gap: '2px',
-        padding: '14px',
-        textAlign: 'left',
+        alignItems: 'center',
+        gap: '8px',
+        minWidth: 0,
+        minHeight: '44px',
+        padding: '8px 12px',
         border: 'none',
-        borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
+        borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
         backgroundColor: 'var(--md-sys-color-surface-container-low)',
         color: 'var(--md-sys-color-on-surface)',
         fontFamily: 'var(--md-ref-typeface-plain)',
+        textAlign: 'left',
         cursor: 'pointer',
-        minWidth: 0,
       }}
     >
-      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <Icon name={icon} size="20px" color="var(--md-sys-color-primary)" />
-        <span className="typescale-headline-small tabular" style={{ fontWeight: 800, lineHeight: 1 }}>
-          {angka}
-        </span>
-      </span>
-      <span className="typescale-label-large" style={{ fontWeight: 600, marginTop: '6px' }}>
-        {label}
-      </span>
-      <span
-        className="typescale-body-small"
-        style={{
-          color: bahaya ? 'var(--md-sys-color-error)' : 'var(--md-sys-color-on-surface-variant)',
-          fontWeight: bahaya ? 700 : 400,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {keterangan}
+      <Icon name={icon} size="18px" color="var(--md-sys-color-primary)" style={{ flexShrink: 0 }} />
+      <span className="typescale-body-medium" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {children}
       </span>
     </button>
   );
@@ -154,156 +135,50 @@ export function HariIni() {
     haptic('light');
     navigate(jalur);
   };
+  const catatTugas = (matkulId?: number) => {
+    haptic('light');
+    openQuickAdd(matkulId);
+  };
 
-  /* --------------------------- Kartu fokus --------------------------- */
+  /* ----------------------- Kartu kelas (fokus) ----------------------- */
   let fokus: ReactNode = null;
   if (infoAktif && matkulAktif) {
-    const { sesi } = infoAktif;
-    const baruSelesai = infoAktif.status === 'baru_selesai';
-    const { progres } = statusSesi(sesi.jamMulai, sesi.jamSelesai);
-    const sisaMenit = Math.max(0, parseWaktuKeMenit(sesi.jamSelesai) - menitSekarang);
-
+    // Kelas berikutnya hari ini setelah kelas yang sedang berjalan
+    const berikutHariIni = sesiHariIni.find(
+      (s) => s.id !== infoAktif.sesi.id && parseWaktuKeMenit(s.jamMulai) >= parseWaktuKeMenit(infoAktif.sesi.jamMulai) && parseWaktuKeMenit(s.jamMulai) > menitSekarang
+    );
     fokus = (
-      <section
-        aria-label={baruSelesai ? 'Kelas yang baru selesai' : 'Kelas yang sedang berlangsung'}
-        style={{
-          padding: '16px',
-          borderRadius: 'var(--md-sys-shape-corner-extra-large, 28px)',
-          backgroundColor: baruSelesai ? 'var(--md-sys-color-surface-container-high)' : 'var(--md-sys-color-primary-container)',
-          color: baruSelesai ? 'var(--md-sys-color-on-surface)' : 'var(--md-sys-color-on-primary-container)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-          <span className="typescale-label-medium" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}>
-            {!baruSelesai && (
-              <span
-                aria-hidden="true"
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  backgroundColor: 'currentColor',
-                  animation: 'bs-skeleton-pulse 1.2s infinite',
-                }}
-              />
-            )}
-            {baruSelesai ? 'Baru selesai' : 'Sedang berlangsung'}
-          </span>
-          <span className="typescale-label-medium tabular" style={{ fontWeight: 700 }}>
-            {baruSelesai ? `${sesi.jamMulai}–${sesi.jamSelesai}` : `Sisa ${sisaMenit} menit`}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => pergi(`/matkul/${matkulAktif.id}`)}
-          style={{ all: 'unset', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '6px' }}
-        >
-          <span className="typescale-title-large" style={{ fontWeight: 800, lineHeight: 1.25 }}>
-            {matkulAktif.nama}
-          </span>
-          <span className="typescale-body-medium" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', opacity: 0.9 }}>
-            <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <Icon name="schedule" size="16px" />
-              {sesi.jamMulai}–{sesi.jamSelesai}
-            </span>
-            {sesi.ruang && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <Icon name="meeting_room" size="16px" />
-                {sesi.ruang}
-              </span>
-            )}
-          </span>
-          <DaftarDosen dosen={matkulAktif.dosen} warna="inherit" style={{ opacity: 0.9 }} />
-        </button>
-
-        {!baruSelesai && progres !== undefined && (
-          <div
-            role="progressbar"
-            aria-label="Progres kelas"
-            aria-valuenow={Math.round(progres)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            style={{ height: '6px', borderRadius: '9999px', backgroundColor: 'color-mix(in srgb, currentColor 15%, transparent)', overflow: 'hidden' }}
-          >
-            <div style={{ width: `${progres}%`, height: '100%', borderRadius: 'inherit', backgroundColor: 'var(--md-sys-color-primary)', transition: 'width 300ms ease' }} />
-          </div>
-        )}
-
-        <Button
-          variant={baruSelesai ? 'outlined' : 'filled'}
-          icon="add_task"
-          onClick={() => {
-            haptic('light');
-            openQuickAdd(matkulAktif.id);
-          }}
-          style={{ width: '100%' }}
-        >
-          Catat tugas dari kelas ini
-        </Button>
-      </section>
+      <KartuFokusKelas
+        mode={infoAktif.status === 'baru_selesai' ? 'baru_selesai' : 'berlangsung'}
+        sesi={infoAktif.sesi}
+        matkul={matkulAktif}
+        sekarang={sekarang}
+        tugasMatkul={tugasAktif.filter((t) => t.matkulId === matkulAktif.id)}
+        setelahIni={berikutHariIni ? { sesi: berikutHariIni, matkul: matkulById.get(berikutHariIni.matkulId) } : undefined}
+        onBuka={() => pergi(`/matkul/${matkulAktif.id}`)}
+        onCatatTugas={() => catatTugas(matkulAktif.id)}
+      />
     );
   } else if (infoBerikutnya && matkulBerikutnya) {
-    const { sesi } = infoBerikutnya;
     fokus = (
-      <button
-        type="button"
-        onClick={() => pergi(`/matkul/${matkulBerikutnya.id}`)}
-        className="m3-card m3-card--interactive"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '14px',
-          width: '100%',
-          padding: '14px 16px',
-          textAlign: 'left',
-          border: '1px solid var(--md-sys-color-outline-variant)',
-          borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
-          backgroundColor: 'transparent',
-          color: 'var(--md-sys-color-on-surface)',
-          fontFamily: 'var(--md-ref-typeface-plain)',
-          cursor: 'pointer',
-        }}
-      >
-        <span
-          aria-hidden="true"
-          style={{
-            width: '44px',
-            height: '44px',
-            flexShrink: 0,
-            borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
-            backgroundColor: matkulBerikutnya.warna,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Icon name="event_upcoming" size="22px" color="#ffffff" />
-        </span>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span className="typescale-label-medium" style={{ display: 'block', color: 'var(--md-sys-color-primary)', fontWeight: 700 }}>
-            Berikutnya · {formatHitungMundur(infoBerikutnya.tanggalMs)}
-          </span>
-          <span className="typescale-body-large" style={{ display: 'block', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {matkulBerikutnya.nama}
-          </span>
-          <span className="typescale-body-small tabular" style={{ display: 'block', color: 'var(--md-sys-color-on-surface-variant)' }}>
-            {infoBerikutnya.hariSama ? 'Hari ini' : getNamaHari(sesi.hari)}, {sesi.jamMulai}–{sesi.jamSelesai}
-            {sesi.ruang ? ` · ${sesi.ruang}` : ''}
-          </span>
-        </span>
-        <Icon name="chevron_right" size="20px" color="var(--md-sys-color-outline)" />
-      </button>
+      <KartuFokusKelas
+        mode="berikutnya"
+        sesi={infoBerikutnya.sesi}
+        matkul={matkulBerikutnya}
+        sekarang={sekarang}
+        mulaiMs={infoBerikutnya.tanggalMs}
+        hariSama={infoBerikutnya.hariSama}
+        tugasMatkul={tugasAktif.filter((t) => t.matkulId === matkulBerikutnya.id)}
+        onBuka={() => pergi(`/matkul/${matkulBerikutnya.id}`)}
+        onCatatTugas={() => catatTugas(matkulBerikutnya.id)}
+      />
     );
   }
 
   return (
     <Screen size="normal">
       {/* Kepala */}
-      <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '20px' }}>
+      <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '16px' }}>
         <div>
           <div className="typescale-label-large" style={{ color: 'var(--md-sys-color-primary)', fontWeight: 700 }}>
             {format(sekarang, 'EEEE, d MMMM', { locale: localeId })}
@@ -323,28 +198,35 @@ export function HariIni() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {/* Ringkasan */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
-            <TileRingkasan
-              icon="event"
-              angka={sesiHariIni.length}
-              label="kelas hari ini"
-              keterangan={
-                sesiHariIni.length === 0 ? 'bebas kelas' : sisaKelas > 0 ? `${sisaKelas} belum dimulai` : 'semua sudah selesai'
-              }
-              onClick={() => pergi('/jadwal')}
-            />
-            <TileRingkasan
-              icon="assignment"
-              angka={tugasAktif.length}
-              label="tugas aktif"
-              keterangan={jumlahTerlambat > 0 ? `${jumlahTerlambat} terlambat` : 'tidak ada yang terlambat'}
-              bahaya={jumlahTerlambat > 0}
-              onClick={() => pergi('/tugas')}
-            />
+          {/* Kelas berjalan / berikutnya + ringkasan kecil di bawahnya */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {fokus}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+              <ChipRingkasan
+                icon="event"
+                label={`${sesiHariIni.length} kelas hari ini, ${sisaKelas} belum dimulai. Buka jadwal.`}
+                onClick={() => pergi('/jadwal')}
+              >
+                <strong className="tabular">{sesiHariIni.length}</strong> kelas
+                <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  {' · '}
+                  {sesiHariIni.length === 0 ? 'libur' : sisaKelas > 0 ? `${sisaKelas} lagi` : 'selesai'}
+                </span>
+              </ChipRingkasan>
+              <ChipRingkasan
+                icon="assignment"
+                label={`${tugasAktif.length} tugas aktif, ${jumlahTerlambat} terlambat. Buka daftar tugas.`}
+                onClick={() => pergi('/tugas')}
+              >
+                <strong className="tabular">{tugasAktif.length}</strong> tugas
+                {jumlahTerlambat > 0 ? (
+                  <span style={{ color: 'var(--md-sys-color-error)', fontWeight: 700 }}> · {jumlahTerlambat} telat</span>
+                ) : (
+                  <span style={{ color: 'var(--md-sys-color-on-surface-variant)' }}> · aktif</span>
+                )}
+              </ChipRingkasan>
+            </div>
           </div>
-
-          {fokus}
 
           {/* Jadwal hari ini */}
           <Section

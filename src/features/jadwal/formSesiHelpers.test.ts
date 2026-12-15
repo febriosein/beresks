@@ -5,6 +5,7 @@ import {
   selisihMenit,
   formatDurasi,
   formatDurasiSingkat,
+  formatSisa,
   errorJamSesi,
   cariSesiBentrok,
   type NilaiSesi,
@@ -24,6 +25,15 @@ describe('formSesiHelpers', () => {
     expect(formatDurasi(100)).toBe('1 jam 40 menit');
     expect(formatDurasi(120)).toBe('2 jam');
     expect(formatDurasiSingkat(150)).toBe('2 j 30 m');
+  });
+
+  it('memformat sisa waktu hingga hitungan hari', () => {
+    expect(formatSisa(0)).toBe('kurang dari 1 menit');
+    expect(formatSisa(45)).toBe('45 menit');
+    expect(formatSisa(552)).toBe('9 jam 12 menit');
+    expect(formatSisa(60 * 24 + 180)).toBe('1 hari 3 jam');
+    expect(formatSisa(60 * 48)).toBe('2 hari');
+    expect(formatSisa(-5)).toBe('kurang dari 1 menit');
   });
 
   it('memvalidasi jam selesai harus setelah jam mulai', () => {

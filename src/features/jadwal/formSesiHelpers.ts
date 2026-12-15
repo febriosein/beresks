@@ -66,3 +66,12 @@ export function cariSesiBentrok(
   };
   return semuaSesi.filter((s) => s.id !== abaikanSesiId && apakahSesiBentrok(calon, s));
 }
+
+/** "45 menit", "2 jam 5 menit", "1 hari 3 jam" */
+export function formatSisa(menit: number): string {
+  const m = Math.max(0, Math.round(menit));
+  if (m < 60 * 24) return m === 0 ? 'kurang dari 1 menit' : formatDurasi(m);
+  const hari = Math.floor(m / (60 * 24));
+  const jam = Math.floor((m % (60 * 24)) / 60);
+  return jam === 0 ? `${hari} hari` : `${hari} hari ${jam} jam`;
+}

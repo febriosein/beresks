@@ -137,11 +137,28 @@ export function KartuFokusKelas({
         </div>
       </div>
 
-      {/* Sorotan waktu */}
+      {/* Sorotan waktu: label pil kecil agar nama matkul tetap paling menonjol */}
       {sorotan && (
-        <div className="typescale-title-large tabular" style={{ fontWeight: 800, lineHeight: 1.2 }}>
+        <span
+          className="typescale-label-large tabular"
+          style={{
+            alignSelf: 'flex-start',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            marginTop: '-4px',
+            padding: '5px 12px 5px 10px',
+            borderRadius: '9999px',
+            fontWeight: 700,
+            backgroundColor: aktif
+              ? 'color-mix(in srgb, currentColor 12%, transparent)'
+              : 'color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent)',
+            color: aktif ? 'inherit' : 'var(--md-sys-color-primary)',
+          }}
+        >
+          <Icon name={mode === 'baru_selesai' ? 'check_circle' : 'timer'} size="16px" />
           {sorotan}
-        </div>
+        </span>
       )}
 
       {/* Progres kelas */}

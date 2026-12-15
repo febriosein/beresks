@@ -11,6 +11,8 @@ interface SegmentedButtonProps<T extends string = string> {
   segments: SegmentItem<T>[];
   selected: T;
   onChange: (value: T) => void;
+  /** Bentangkan ke lebar penuh dengan semua segmen sama lebar */
+  fullWidth?: boolean;
   className?: string;
   style?: CSSProperties;
 }
@@ -19,6 +21,7 @@ export function SegmentedButton<T extends string = string>({
   segments,
   selected,
   onChange,
+  fullWidth = false,
   className = '',
   style,
 }: SegmentedButtonProps<T>) {
@@ -27,7 +30,9 @@ export function SegmentedButton<T extends string = string>({
       role="group"
       className={`m3-segmented-button-set ${className}`}
       style={{
-        display: 'inline-flex',
+        display: fullWidth ? 'flex' : 'inline-flex',
+        width: fullWidth ? '100%' : undefined,
+        boxSizing: 'border-box',
         alignItems: 'center',
         border: '1px solid var(--md-sys-color-outline)',
         borderRadius: 'var(--md-sys-shape-corner-full, 9999px)',
@@ -45,8 +50,10 @@ export function SegmentedButton<T extends string = string>({
           <button
             key={segment.value}
             type="button"
+            aria-pressed={isSelected}
             onClick={() => onChange(segment.value)}
             style={{
+              flex: fullWidth ? '1 1 0' : undefined,
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',

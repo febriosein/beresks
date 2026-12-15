@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
+import type { MouseEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { isToday, isThisWeek } from 'date-fns';
 import {
@@ -13,6 +14,7 @@ import {
   FilterChip,
   Icon,
   showSnackbar,
+  type StatusPillType,
 } from '../ui/index.js';
 import {
   useDaftarTugas,
@@ -25,246 +27,295 @@ import {
   type MataKuliah as MataKuliahType,
 } from '../data/repo/index.js';
 import { useQuickAddStore } from '../features/quick-add/useQuickAddStore.js';
+import { TugasDetailSheet } from '../features/tugas/TugasDetailSheet.js';
 import { formatTenggat, apakahTerlambat, apakahMendesak } from '../lib/tanggal.js';
 import { haptic } from '../lib/haptic.js';
+
+/** Jarak geser (px) yang memicu aksi selesai/hapus */
+const AMBANG_GESER = 80;
+
+/** Tenggat terdekat dulu, tanpa tenggat paling akhir; bila sama, tugas penting didahulukan. */
+function urutkanTugasAktif(a: TugasType, b: TugasType): number {
+  if (a.tenggat !== b.tenggat) {
+    if (a.tenggat === null) return 1;
+    if (b.tenggat === null) return -1;
+    return a.tenggat - b.tenggat;
+  }
+  if (a.prioritas !== b.prioritas) return a.prioritas ? -1 : 1;
+  return b.dibuatPada - a.dibuatPada;
+}
+
+/** Yang terakhir diselesaikan tampil paling atas. */
+function urutkanTugasSelesai(a: TugasType, b: TugasType): number {
+  return (b.selesaiPada ?? b.dibuatPada) - (a.selesaiPada ?? a.dibuatPada);
+}
+
+function statusTenggat(tugas: TugasType): StatusPillType {
+  if (tugas.status === 'selesai') return 'selesai';
+  if (apakahTerlambat(tugas.tenggat, tugas.status)) return 'terlambat';
+  if (apakahMendesak(tugas.tenggat, tugas.status)) return 'mendesak';
+  return 'netral';
+}
 
 interface ItemTugasProps {
   tugas: TugasType;
   matkul?: MataKuliahType;
-  onEdit: (tugas: TugasType) => void;
+  onBuka: (tugas: TugasType) => void;
   onToggleSelesai: (tugas: TugasType) => void;
   onHapus: (tugas: TugasType) => void;
-  shouldReduceMotion: boolean | null;
+  reduceMotion: boolean;
 }
 
-function ItemTugas({
-  tugas,
-  matkul,
-  onEdit,
-  onToggleSelesai,
-  onHapus,
-  shouldReduceMotion,
-}: ItemTugasProps) {
+function ItemTugas({ tugas, matkul, onBuka, onToggleSelesai, onHapus, reduceMotion }: ItemTugasProps) {
   const isSelesai = tugas.status === 'selesai';
-  const terlambat = apakahTerlambat(tugas.tenggat, tugas.status);
-  const mendesak = apakahMendesak(tugas.tenggat, tugas.status);
-
   const [dragOffset, setDragOffset] = useState(0);
+  const sedangDigeser = useRef(false);
+  const lewatAmbang = useRef(false);
+
+  const warnaMatkul = matkul?.warna || 'var(--md-sys-color-primary)';
+  const ringkasanCatatan = tugas.catatan
+    ?.split('\n')
+    .map((baris) => baris.trim())
+    .find(Boolean);
+  const geserKanan = dragOffset > 0;
+  const geserKiri = dragOffset < 0;
 
   return (
-    <div
-      style={{
-        position: 'relative',
-        borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
-        overflow: 'hidden',
-        backgroundColor:
-          dragOffset > 0
-            ? 'var(--kk-status-selesai-container)'
-            : dragOffset < 0
-            ? 'var(--kk-status-terlambat-container)'
-            : 'var(--md-sys-color-surface-container)',
-        transition: 'background-color var(--bs-dur-short, 150ms) ease',
-      }}
+    <motion.div
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={
+        reduceMotion
+          ? { opacity: 0, transition: { duration: 0.1 } }
+          : { opacity: 0, height: 0, transition: { duration: 0.22, ease: [0.2, 0, 0, 1] } }
+      }
+      style={{ overflow: 'hidden' }}
     >
-      {/* Background saat geser kanan (Selesai - Hijau) */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: dragOffset > 0 ? 'flex-start' : 'flex-end',
-          padding: '0 24px',
-          color:
-            dragOffset > 0
-              ? 'var(--kk-status-on-selesai-container)'
-              : 'var(--kk-status-on-terlambat-container)',
-          opacity: Math.min(1, Math.abs(dragOffset) / 40),
-          pointerEvents: 'none',
-        }}
-      >
-        {dragOffset > 0 ? (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transform: `scale(${Math.min(1.2, 0.8 + Math.abs(dragOffset) / 120)})`,
-              transition: 'transform 100ms ease',
-            }}
-          >
-            <Icon name="check_circle" size="24px" color="var(--kk-status-selesai)" />
-            <span style={{ fontWeight: 700, fontSize: '13px' }}>
-              {isSelesai ? 'Batal Selesai' : 'Selesai'}
-            </span>
-          </div>
-        ) : dragOffset < 0 ? (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transform: `scale(${Math.min(1.2, 0.8 + Math.abs(dragOffset) / 120)})`,
-              transition: 'transform 100ms ease',
-            }}
-          >
-            <span style={{ fontWeight: 700, fontSize: '13px' }}>Hapus</span>
-            <Icon name="delete" size="24px" color="var(--kk-status-terlambat)" />
-          </div>
-        ) : null}
-      </div>
-
-      {/* Kartu Geser Interaktif */}
-      <motion.div
-        layout
-        drag={shouldReduceMotion ? false : 'x'}
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.4}
-        onDrag={(_e, info) => {
-          setDragOffset(info.offset.x);
-          if (Math.abs(info.offset.x) === 80) {
-            haptic('medium');
-          }
-        }}
-        onDragEnd={(_e, info) => {
-          setDragOffset(0);
-          if (info.offset.x > 80) {
-            haptic('success');
-            onToggleSelesai(tugas);
-          } else if (info.offset.x < -80) {
-            haptic('warning');
-            onHapus(tugas);
-          }
-        }}
-        onClick={() => onEdit(tugas)}
-        className="m3-card--interactive"
-        style={{
-          position: 'relative',
-          backgroundColor: isSelesai
-            ? 'var(--md-sys-color-surface-container-lowest)'
-            : 'var(--md-sys-color-surface-container-low)',
-          borderLeft: `5px solid ${matkul?.warna || 'var(--md-sys-color-primary)'}`,
-          padding: '12px 16px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          opacity: isSelesai ? 0.65 : 1,
-          touchAction: 'pan-y',
-          cursor: 'pointer',
-        }}
-      >
-        {/* Tombol Centang Status (Target Sentuh 48px) */}
-        <button
-          type="button"
-          aria-label={isSelesai ? 'Tandai belum selesai' : 'Tandai selesai'}
-          onClick={(e) => {
-            e.stopPropagation();
-            haptic('success');
-            onToggleSelesai(tugas);
-          }}
+      <div style={{ paddingBottom: '8px' }}>
+        <div
           style={{
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            padding: '12px',
-            margin: '-12px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minWidth: '48px',
-            minHeight: '48px',
-            borderRadius: '50%',
-            WebkitTapHighlightColor: 'transparent',
+            position: 'relative',
+            borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
+            overflow: 'hidden',
+            backgroundColor: geserKanan
+              ? 'var(--kk-status-selesai-container)'
+              : geserKiri
+              ? 'var(--kk-status-terlambat-container)'
+              : 'transparent',
+            transition: 'background-color var(--bs-dur-short, 150ms) ease',
           }}
         >
-          <Icon
-            name={isSelesai ? 'check_circle' : 'radio_button_unchecked'}
-            color={isSelesai ? 'var(--kk-status-selesai)' : 'var(--md-sys-color-outline)'}
-            size="24px"
-          />
-        </button>
-
-        {/* Konten Judul & Info */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {tugas.prioritas && (
-              <span title="Penting">
-                <Icon name="flag" size="16px" color="var(--md-sys-color-error)" />
-              </span>
-            )}
-            <span
-              className="typescale-body-large"
+          {/* Label aksi di balik kartu saat digeser */}
+          {dragOffset !== 0 && (
+            <div
+              aria-hidden="true"
               style={{
-                textDecoration: isSelesai ? 'line-through' : 'none',
-                fontWeight: tugas.prioritas ? 700 : 500,
-                color: isSelesai
-                  ? 'var(--md-sys-color-on-surface-variant)'
-                  : 'var(--md-sys-color-on-surface)',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: geserKanan ? 'flex-start' : 'flex-end',
+                gap: '8px',
+                padding: '0 20px',
+                color: geserKanan
+                  ? 'var(--kk-status-on-selesai-container)'
+                  : 'var(--kk-status-on-terlambat-container)',
+                opacity: Math.min(1, Math.abs(dragOffset) / 40),
+                fontWeight: 700,
+                fontSize: '13px',
+                pointerEvents: 'none',
               }}
             >
-              {tugas.judul}
-            </span>
-          </div>
+              <Icon
+                name={geserKanan ? (isSelesai ? 'restart_alt' : 'check_circle') : 'delete'}
+                size="22px"
+                color={geserKanan ? 'var(--kk-status-selesai)' : 'var(--kk-status-terlambat)'}
+              />
+              <span>{geserKanan ? (isSelesai ? 'Buka lagi' : 'Selesai') : 'Hapus'}</span>
+            </div>
+          )}
 
-          <div
+          {/* Kartu yang bisa digeser */}
+          <motion.div
+            drag={reduceMotion ? false : 'x'}
+            dragDirectionLock
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.4}
+            whileTap={reduceMotion ? undefined : { scale: 0.985 }}
+            onDragStart={() => {
+              sedangDigeser.current = true;
+              lewatAmbang.current = false;
+            }}
+            onDrag={(_e, info) => {
+              setDragOffset(info.offset.x);
+              const lewat = Math.abs(info.offset.x) > AMBANG_GESER;
+              if (lewat !== lewatAmbang.current) {
+                lewatAmbang.current = lewat;
+                if (lewat) haptic('medium');
+              }
+            }}
+            onDragEnd={(_e, info) => {
+              setDragOffset(0);
+              // Cegah klik setelah geser ikut membuka pratinjau
+              setTimeout(() => {
+                sedangDigeser.current = false;
+              }, 0);
+              if (info.offset.x > AMBANG_GESER) {
+                haptic('success');
+                onToggleSelesai(tugas);
+              } else if (info.offset.x < -AMBANG_GESER) {
+                haptic('warning');
+                onHapus(tugas);
+              }
+            }}
             style={{
+              position: 'relative',
               display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              marginTop: '4px',
-              fontSize: 'var(--md-sys-typescale-body-small-size)',
+              alignItems: 'flex-start',
+              backgroundColor: isSelesai
+                ? 'var(--md-sys-color-surface-container-low)'
+                : 'var(--md-sys-color-surface-container)',
+              borderRadius: 'var(--md-sys-shape-corner-large, 16px)',
+              touchAction: 'pan-y',
             }}
           >
-            <span
+            {/* Tombol centang (target sentuh 48px) */}
+            <motion.button
+              type="button"
+              aria-label={isSelesai ? `Tandai "${tugas.judul}" belum selesai` : `Tandai "${tugas.judul}" selesai`}
+              aria-pressed={isSelesai}
+              whileTap={reduceMotion ? undefined : { scale: 0.8 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                haptic('success');
+                onToggleSelesai(tugas);
+              }}
               style={{
-                color: matkul?.warna || 'var(--md-sys-color-on-surface-variant)',
-                fontWeight: 700,
-                fontSize: '12px',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                padding: '12px 4px 12px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minWidth: '48px',
+                minHeight: '48px',
+                flexShrink: 0,
+                WebkitTapHighlightColor: 'transparent',
               }}
             >
-              {matkul?.nama || 'Mata Kuliah'}
-            </span>
+              <Icon
+                name={isSelesai ? 'check_circle' : 'radio_button_unchecked'}
+                color={isSelesai ? 'var(--kk-status-selesai)' : 'var(--md-sys-color-outline)'}
+                size="24px"
+              />
+            </motion.button>
 
-            {tugas.catatan && (
-              <span
-                style={{
-                  color: 'var(--md-sys-color-on-surface-variant)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  maxWidth: '180px',
-                }}
-              >
-                · {tugas.catatan}
+            {/* Area ketuk: membuka pratinjau lengkap */}
+            <button
+              type="button"
+              className="bs-tugas-buka"
+              aria-haspopup="dialog"
+              onClick={() => {
+                if (!sedangDigeser.current) onBuka(tugas);
+              }}
+              style={{ padding: '12px 12px 12px 6px' }}
+            >
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span
+                  className="typescale-body-large"
+                  style={{
+                    fontWeight: 600,
+                    lineHeight: '24px',
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                    overflowWrap: 'anywhere',
+                    textDecoration: isSelesai ? 'line-through' : 'none',
+                    color: isSelesai
+                      ? 'var(--md-sys-color-on-surface-variant)'
+                      : 'var(--md-sys-color-on-surface)',
+                  }}
+                >
+                  {tugas.prioritas && (
+                    <Icon
+                      name="flag"
+                      size="16px"
+                      color="var(--md-sys-color-error)"
+                      style={{ marginRight: '4px', verticalAlign: '-2px' }}
+                    />
+                  )}
+                  {tugas.judul}
+                </span>
+
+                {ringkasanCatatan && (
+                  <span
+                    className="typescale-body-medium"
+                    style={{
+                      color: 'var(--md-sys-color-on-surface-variant)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {ringkasanCatatan}
+                  </span>
+                )}
+
+                <span
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '6px 10px',
+                    marginTop: '2px',
+                  }}
+                >
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      minWidth: 0,
+                      maxWidth: '100%',
+                      fontSize: 'var(--md-sys-typescale-label-medium-size, 12px)',
+                      fontWeight: 700,
+                      color: 'var(--md-sys-color-on-surface-variant)',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: warnaMatkul,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {matkul?.nama || 'Mata Kuliah'}
+                    </span>
+                  </span>
+
+                  {tugas.tenggat !== null && (
+                    <StatusPill status={statusTenggat(tugas)} label={formatTenggat(tugas.tenggat)} />
+                  )}
+                </span>
               </span>
-            )}
-          </div>
-        </div>
 
-        {/* Status Tenggat */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-          {tugas.tenggat && (
-            <StatusPill
-              status={
-                isSelesai
-                  ? 'selesai'
-                  : terlambat
-                  ? 'terlambat'
-                  : mendesak
-                  ? 'mendesak'
-                  : 'netral'
-              }
-              label={formatTenggat(tugas.tenggat)}
-            />
-          )}
+              <Icon
+                name="chevron_right"
+                size="20px"
+                color="var(--md-sys-color-outline)"
+                style={{ alignSelf: 'center', flexShrink: 0 }}
+              />
+            </button>
+          </motion.div>
         </div>
-      </motion.div>
-    </div>
+      </div>
+    </motion.div>
   );
 }
 
@@ -274,16 +325,16 @@ export function Tugas() {
   const daftarMatkul = useMemo(() => daftarMatkulRaw || [], [daftarMatkulRaw]);
   const daftarTugas = useDaftarTugas();
   const { openEditTugas, openQuickAdd } = useQuickAddStore();
+  const reduceMotion = !!useReducedMotion();
 
-  const shouldReduceMotion = useReducedMotion();
-
-  // Tab Tab Segmented: 'aktif' | 'selesai'
   const [tabStatus, setTabStatus] = useState<'aktif' | 'selesai'>('aktif');
-
-  // Filter Mata Kuliah
   const [filterMatkulId, setFilterMatkulId] = useState<number | null>(null);
 
-  // Coachmark petunjuk gestur geser
+  // Pratinjau detail tugas
+  const [idDipilih, setIdDipilih] = useState<number | null>(null);
+  const [detailTerbuka, setDetailTerbuka] = useState(false);
+
+  // Coachmark petunjuk gestur
   const [showSwipeHint, setShowSwipeHint] = useState(() => {
     if (typeof window === 'undefined') return false;
     return !localStorage.getItem('beresks_swipe_hint_dismissed');
@@ -295,6 +346,11 @@ export function Tugas() {
       localStorage.setItem('beresks_swipe_hint_dismissed', 'true');
     }
   };
+
+  const matkulById = useMemo(
+    () => new Map(daftarMatkul.map((m) => [m.id!, m] as const)),
+    [daftarMatkul]
+  );
 
   // Handler Status
   const handleToggleSelesai = async (tugas: TugasType) => {
@@ -332,107 +388,141 @@ export function Tugas() {
     });
   };
 
-  // Data terfilter
+  const bukaDetail = (tugas: TugasType) => {
+    haptic('light');
+    setIdDipilih(tugas.id!);
+    setDetailTerbuka(true);
+  };
+
+  const pilihFilter = (matkulId: number | null, e: MouseEvent<HTMLElement>) => {
+    // Cegah chip mengubah status pilihannya sendiri; status dikendalikan oleh React
+    e.preventDefault();
+    haptic('selection');
+    setFilterMatkulId(matkulId);
+    e.currentTarget.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    });
+  };
+
+  // Data
   const semuaTugas = daftarTugas || [];
+  const cocokTab = (t: TugasType) => (tabStatus === 'aktif' ? t.status !== 'selesai' : t.status === 'selesai');
+
+  // Chip hanya untuk mata kuliah yang punya tugas di tab ini (plus yang sedang dipilih)
+  const matkulPunyaTugas = new Set(semuaTugas.filter(cocokTab).map((t) => t.matkulId));
+  const matkulFilter = daftarMatkul.filter((m) => matkulPunyaTugas.has(m.id!) || m.id === filterMatkulId);
+
+  const totalAktif = semuaTugas.filter((t) => t.status !== 'selesai').length;
   const tugasTerfilterMatkul = filterMatkulId
     ? semuaTugas.filter((t) => t.matkulId === filterMatkulId)
     : semuaTugas;
-
-  const tugasAktif = tugasTerfilterMatkul.filter((t) => t.status !== 'selesai');
-  const tugasSelesai = tugasTerfilterMatkul.filter((t) => t.status === 'selesai');
+  const tugasAktif = tugasTerfilterMatkul.filter((t) => t.status !== 'selesai').sort(urutkanTugasAktif);
+  const tugasSelesai = tugasTerfilterMatkul.filter((t) => t.status === 'selesai').sort(urutkanTugasSelesai);
 
   // Pengelompokan tugas aktif: Terlambat, Hari Ini, Minggu Ini, Nanti
-  const kelompokAktif = useMemo(() => {
-    const terlambat: TugasType[] = [];
-    const hariIni: TugasType[] = [];
-    const mingguIni: TugasType[] = [];
-    const nanti: TugasType[] = [];
-
-    for (const t of tugasAktif) {
-      if (apakahTerlambat(t.tenggat, t.status)) {
-        terlambat.push(t);
-      } else if (t.tenggat && isToday(new Date(t.tenggat))) {
-        hariIni.push(t);
-      } else if (t.tenggat && isThisWeek(new Date(t.tenggat), { weekStartsOn: 1 })) {
-        mingguIni.push(t);
-      } else {
-        nanti.push(t);
-      }
+  const kelompok = { terlambat: [] as TugasType[], hariIni: [] as TugasType[], mingguIni: [] as TugasType[], nanti: [] as TugasType[] };
+  for (const t of tugasAktif) {
+    if (apakahTerlambat(t.tenggat, t.status)) {
+      kelompok.terlambat.push(t);
+    } else if (t.tenggat && isToday(new Date(t.tenggat))) {
+      kelompok.hariIni.push(t);
+    } else if (t.tenggat && isThisWeek(new Date(t.tenggat), { weekStartsOn: 1 })) {
+      kelompok.mingguIni.push(t);
+    } else {
+      kelompok.nanti.push(t);
     }
+  }
 
-    return { terlambat, hariIni, mingguIni, nanti };
-  }, [tugasAktif]);
+  const grupAktif = [
+    { kunci: 'terlambat', judul: 'Terlambat', daftar: kelompok.terlambat, warna: 'var(--kk-status-terlambat)' },
+    { kunci: 'hari-ini', judul: 'Hari Ini', daftar: kelompok.hariIni, warna: 'var(--md-sys-color-primary)' },
+    { kunci: 'minggu-ini', judul: 'Minggu Ini', daftar: kelompok.mingguIni, warna: 'var(--md-sys-color-on-surface-variant)' },
+    { kunci: 'nanti', judul: 'Mendatang & Lainnya', daftar: kelompok.nanti, warna: 'var(--md-sys-color-on-surface-variant)' },
+  ].filter((g) => g.daftar.length > 0);
+
+  const renderDaftar = (daftar: TugasType[]) => (
+    <div>
+      <AnimatePresence initial={false}>
+        {daftar.map((t) => (
+          <ItemTugas
+            key={t.id}
+            tugas={t}
+            matkul={matkulById.get(t.matkulId)}
+            onBuka={bukaDetail}
+            onToggleSelesai={handleToggleSelesai}
+            onHapus={handleHapus}
+            reduceMotion={reduceMotion}
+          />
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+
+  const tugasDipilih = idDipilih !== null ? semuaTugas.find((t) => t.id === idDipilih) : undefined;
 
   return (
     <Screen size="normal">
-      {/* Header Halaman */}
       <ScreenHeader
         title="Daftar Tugas"
-        subtitle={
-          tugasAktif.length > 0
-            ? `${tugasAktif.length} tugas perlu diselesaikan`
-            : 'Semua tugas telah beres 🎉'
-        }
+        subtitle={totalAktif > 0 ? `${totalAktif} tugas perlu diselesaikan` : 'Semua tugas telah beres 🎉'}
       />
 
-      {/* Segmented Filter Status: Aktif vs Selesai */}
-      <div style={{ marginBottom: '14px' }}>
+      {/* Tab status: Aktif vs Selesai */}
+      <div style={{ marginBottom: '12px' }}>
         <SegmentedButton
+          fullWidth
           segments={[
-            {
-              value: 'aktif',
-              label: `Aktif (${tugasAktif.length})`,
-              icon: 'assignment_late',
-            },
-            {
-              value: 'selesai',
-              label: `Selesai (${tugasSelesai.length})`,
-              icon: 'task_alt',
-            },
+            { value: 'aktif', label: `Aktif (${tugasAktif.length})`, icon: 'pending_actions' },
+            { value: 'selesai', label: `Selesai (${tugasSelesai.length})`, icon: 'task_alt' },
           ]}
           selected={tabStatus}
           onChange={(val) => {
             haptic('selection');
             setTabStatus(val as 'aktif' | 'selesai');
           }}
-          style={{ width: '100%' }}
         />
       </div>
 
-      {/* Filter Chip Mata Kuliah (Horizontal Scroll) */}
-      {daftarMatkul.length > 0 && (
-        <div style={{ marginBottom: '16px', overflowX: 'auto', paddingBottom: '4px' }}>
-          <ChipSet>
+      {/* Filter mata kuliah: satu baris, geser horizontal */}
+      {(matkulFilter.length > 1 || filterMatkulId !== null) && (
+        <div
+          className="bs-chip-scroll"
+          style={{
+            margin: '0 -16px 16px',
+            padding: '4px 16px',
+            overflowX: 'auto',
+            maskImage: 'linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent)',
+            WebkitMaskImage:
+              'linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent)',
+          }}
+        >
+          <ChipSet style={{ flexWrap: 'nowrap', width: 'max-content' }}>
             <FilterChip
-              label="Semua Matkul"
+              label="Semua"
               selected={filterMatkulId === null}
-              onClick={() => {
-                haptic('selection');
-                setFilterMatkulId(null);
-              }}
+              onClick={(e) => pilihFilter(null, e)}
             />
-            {daftarMatkul.map((m) => (
+            {matkulFilter.map((m) => (
               <FilterChip
                 key={m.id}
                 label={m.nama}
                 selected={filterMatkulId === m.id}
-                onClick={() => {
-                  haptic('selection');
-                  setFilterMatkulId(filterMatkulId === m.id ? null : m.id!);
-                }}
+                onClick={(e) => pilihFilter(filterMatkulId === m.id ? null : m.id!, e)}
               />
             ))}
           </ChipSet>
         </div>
       )}
 
-      {/* Petunjuk Gestur Geser (Coachmark Pertama Kali) */}
+      {/* Petunjuk gestur (sekali tampil) */}
       {showSwipeHint && semuaTugas.length > 0 && (
         <div
           role="note"
           style={{
             marginBottom: '16px',
-            padding: '10px 14px',
+            padding: '10px 8px 10px 14px',
             backgroundColor: 'var(--md-sys-color-secondary-container)',
             color: 'var(--md-sys-color-on-secondary-container)',
             borderRadius: 'var(--md-sys-shape-corner-medium, 12px)',
@@ -443,11 +533,9 @@ export function Tugas() {
             fontSize: 'var(--md-sys-typescale-body-small-size)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Icon name="swipe" size="20px" />
-            <span>
-              <strong>Tips:</strong> Geser kanan untuk selesai, geser kiri untuk hapus. Ketuk baris untuk mengubah.
-            </span>
+            <span>Ketuk tugas untuk melihat detail. Geser kanan untuk selesai, geser kiri untuk hapus.</span>
           </div>
           <button
             type="button"
@@ -458,17 +546,17 @@ export function Tugas() {
               border: 'none',
               cursor: 'pointer',
               color: 'inherit',
-              padding: '4px',
+              padding: '8px',
               display: 'flex',
               alignItems: 'center',
+              flexShrink: 0,
             }}
           >
-            <Icon name="close" size="16px" />
+            <Icon name="close" size="18px" />
           </button>
         </div>
       )}
 
-      {/* Loading Shimmer Placeholder (A4 fix) */}
       {daftarTugas === undefined ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <SkeletonCard />
@@ -476,7 +564,6 @@ export function Tugas() {
           <SkeletonCard />
         </div>
       ) : tabStatus === 'aktif' ? (
-        /* TAB AKTIF */
         tugasAktif.length === 0 ? (
           <EmptyState
             icon="task_alt"
@@ -493,141 +580,51 @@ export function Tugas() {
             }
           />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <AnimatePresence>
-              {/* Grup Terlambat */}
-              {kelompokAktif.terlambat.length > 0 && (
-                <Section
-                  title="Terlambat"
-                  trailing={
-                    <StatusPill
-                      status="terlambat"
-                      label={`${kelompokAktif.terlambat.length} tugas`}
-                    />
-                  }
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {kelompokAktif.terlambat.map((t) => (
-                      <ItemTugas
-                        key={t.id}
-                        tugas={t}
-                        matkul={daftarMatkul.find((m) => m.id === t.matkulId)}
-                        onEdit={openEditTugas}
-                        onToggleSelesai={handleToggleSelesai}
-                        onHapus={handleHapus}
-                        shouldReduceMotion={shouldReduceMotion}
-                      />
-                    ))}
-                  </div>
-                </Section>
-              )}
-
-              {/* Grup Hari Ini */}
-              {kelompokAktif.hariIni.length > 0 && (
-                <Section
-                  title="Hari Ini"
-                  trailing={
-                    <span className="typescale-label-small" style={{ color: 'var(--md-sys-color-primary)', fontWeight: 'bold' }}>
-                      {kelompokAktif.hariIni.length} tugas
-                    </span>
-                  }
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {kelompokAktif.hariIni.map((t) => (
-                      <ItemTugas
-                        key={t.id}
-                        tugas={t}
-                        matkul={daftarMatkul.find((m) => m.id === t.matkulId)}
-                        onEdit={openEditTugas}
-                        onToggleSelesai={handleToggleSelesai}
-                        onHapus={handleHapus}
-                        shouldReduceMotion={shouldReduceMotion}
-                      />
-                    ))}
-                  </div>
-                </Section>
-              )}
-
-              {/* Grup Minggu Ini */}
-              {kelompokAktif.mingguIni.length > 0 && (
-                <Section
-                  title="Minggu Ini"
-                  trailing={
-                    <span className="typescale-label-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                      {kelompokAktif.mingguIni.length} tugas
-                    </span>
-                  }
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {kelompokAktif.mingguIni.map((t) => (
-                      <ItemTugas
-                        key={t.id}
-                        tugas={t}
-                        matkul={daftarMatkul.find((m) => m.id === t.matkulId)}
-                        onEdit={openEditTugas}
-                        onToggleSelesai={handleToggleSelesai}
-                        onHapus={handleHapus}
-                        shouldReduceMotion={shouldReduceMotion}
-                      />
-                    ))}
-                  </div>
-                </Section>
-              )}
-
-              {/* Grup Nanti / Tanpa Tenggat */}
-              {kelompokAktif.nanti.length > 0 && (
-                <Section
-                  title="Mendatang & Lainnya"
-                  trailing={
-                    <span className="typescale-label-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                      {kelompokAktif.nanti.length} tugas
-                    </span>
-                  }
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {kelompokAktif.nanti.map((t) => (
-                      <ItemTugas
-                        key={t.id}
-                        tugas={t}
-                        matkul={daftarMatkul.find((m) => m.id === t.matkulId)}
-                        onEdit={openEditTugas}
-                        onToggleSelesai={handleToggleSelesai}
-                        onHapus={handleHapus}
-                        shouldReduceMotion={shouldReduceMotion}
-                      />
-                    ))}
-                  </div>
-                </Section>
-              )}
-            </AnimatePresence>
-          </div>
+          grupAktif.map((grup) => (
+            <Section
+              key={grup.kunci}
+              title={grup.judul}
+              trailing={
+                <span className="typescale-label-medium" style={{ color: grup.warna, fontWeight: 700 }}>
+                  {grup.daftar.length} tugas
+                </span>
+              }
+            >
+              {renderDaftar(grup.daftar)}
+            </Section>
+          ))
         )
+      ) : tugasSelesai.length === 0 ? (
+        <EmptyState
+          icon="checklist"
+          title="Belum ada tugas selesai"
+          description="Tugas yang telah kamu selesaikan akan tersimpan rapi di sini."
+        />
       ) : (
-        /* TAB SELESAI */
-        tugasSelesai.length === 0 ? (
-          <EmptyState
-            icon="checklist"
-            title="Belum ada tugas selesai"
-            description="Tugas yang telah Anda selesaikan akan diarsipkan rapi di sini."
-          />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <AnimatePresence>
-              {tugasSelesai.map((t) => (
-                <ItemTugas
-                  key={t.id}
-                  tugas={t}
-                  matkul={daftarMatkul.find((m) => m.id === t.matkulId)}
-                  onEdit={openEditTugas}
-                  onToggleSelesai={handleToggleSelesai}
-                  onHapus={handleHapus}
-                  shouldReduceMotion={shouldReduceMotion}
-                />
-              ))}
-            </AnimatePresence>
-          </div>
-        )
+        renderDaftar(tugasSelesai)
       )}
+
+      <TugasDetailSheet
+        open={detailTerbuka && !!tugasDipilih}
+        onOpenChange={setDetailTerbuka}
+        tugas={tugasDipilih}
+        matkul={tugasDipilih ? matkulById.get(tugasDipilih.matkulId) : undefined}
+        onToggleSelesai={(t) => {
+          haptic('success');
+          setDetailTerbuka(false);
+          handleToggleSelesai(t);
+        }}
+        onUbah={(t) => {
+          setDetailTerbuka(false);
+          // Tunggu lembar detail selesai menutup sebelum membuka form ubah
+          window.setTimeout(() => openEditTugas(t), 300);
+        }}
+        onHapus={(t) => {
+          haptic('warning');
+          setDetailTerbuka(false);
+          handleHapus(t);
+        }}
+      />
     </Screen>
   );
 }
